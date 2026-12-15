@@ -21,7 +21,7 @@
 --folio-arrow-size: 14px;
 
 --folio-grip-size: 13px;
---folio-grip-width: 18px;
+--folio-grip-width: 25px;
 --folio-grip-opacity: .36;
 
 --folio-prompt-size: 14px;
@@ -267,8 +267,23 @@ padding: 7px 5px 7px 0;
 }
 
 #folio-preset-root .folio-drag-handle span {
+    display: block;
+    width: 10px;
+    height: 15px;
+    background-image: radial-gradient(
+        circle at center,
+        currentColor 1px,
+        transparent 1.15px
+    );
+    background-size: 5px 5px;
+    background-repeat: repeat;
     pointer-events: none;
 }
+
+#folio-preset-root .folio-drag-handle span::before {
+    content: none;
+}
+
 
 #folio-preset-root .folio-drag-handle:active {
     opacity: .8;
