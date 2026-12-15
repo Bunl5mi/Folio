@@ -77,6 +77,8 @@ export function createSelection(options) {
     let active = null;
 let disposed = false;
 let scrollMemory = null;
+let selectionMemory = null;
+
 
 function rememberScroll() {
     const positions = [];
@@ -160,8 +162,10 @@ function restoreScroll(positions) {
     }
 
     if (restore) {
-        scrollMemory = null;
-    }
+    scrollMemory = null;
+    selectionMemory = null;
+}
+
 }
 
 
@@ -869,9 +873,35 @@ saveNext.disabled = true;
                     JSON.stringify(data)
                 );
 
-                const memory = scrollMemory;
+const memory = scrollMemory;
 const previousPreset = preset;
 const previousGroupId = group?.id;
+
+if (keepOpen) {
+    const listRect = list.getBoundingClientRect();
+
+    const firstVisible = [...rows.entries()].find(
+        ([, row]) =>
+            row.getBoundingClientRect().bottom >
+            listRect.top + 1
+    );
+
+    selectionMemory = {
+        preset,
+        top: list.scrollTop,
+        id: firstVisible?.[0] || null,
+        offset: firstVisible
+            ? firstVisible[1]
+                .getBoundingClientRect().top -
+                listRect.top
+            : 0,
+        search: search.value,
+        rangeMode
+    };
+} else {
+    selectionMemory = null;
+}
+
 
 close(false);
 
@@ -912,8 +942,10 @@ try {
     }
 } finally {
     if (!active) {
-        scrollMemory = null;
-    }
+    scrollMemory = null;
+    selectionMemory = null;
+}
+
 }
 
 
@@ -1006,9 +1038,54 @@ saveNext.addEventListener('click', () => {
             }
         });
 
-        renderList();
+        const savedPosition =
+    selectionMemory?.preset === preset
+        ? selectionMemory
+        : null;
 
- dialog.classList.add('folio-selection-open');
+selectionMemory = null;
+
+if (savedPosition) {
+    search.value = savedPosition.search;
+    rangeMode = savedPosition.rangeMode;
+}
+
+renderList();
+
+dialog.classList.add('folio-selection-open');
+
+if (savedPosition) {
+    function restorePosition() {
+        if (
+            active?.dialog !== dialog ||
+            !list.isConnected
+        ) return;
+
+        const target = rows.get(savedPosition.id);
+
+        if (target) {
+            const listRect =
+                list.getBoundingClientRect();
+
+            const targetRect =
+                target.getBoundingClientRect();
+
+            list.scrollTop +=
+                targetRect.top -
+                listRect.top -
+                savedPosition.offset;
+        } else {
+            list.scrollTop = savedPosition.top;
+        }
+    }
+
+    restorePosition();
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(restorePosition);
+    });
+}
+
 
     }
 
