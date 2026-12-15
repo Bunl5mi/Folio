@@ -138,6 +138,306 @@
     outline-offset: 2px;
 }
 
+/* Folio 搜索与条目工具 */
+
+#folio-preset-root .folio-tool-search,
+#folio-preset-root .folio-tool-more,
+#folio-preset-root .folio-prompt-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 27px;
+    min-width: 27px;
+    height: 40px;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font-size: 14px;
+    opacity: .58;
+    cursor: pointer;
+    transition: opacity .15s ease;
+}
+
+#folio-preset-root .folio-tool-search {
+    font-size: 13px;
+}
+
+#folio-preset-root .folio-prompt-more {
+    width: 24px;
+    min-width: 24px;
+    font-size: 14px;
+    opacity: .48;
+}
+
+#folio-preset-root
+.folio-tool-search[aria-expanded="true"],
+#folio-preset-root
+.folio-tool-more[aria-expanded="true"],
+#folio-preset-root
+.folio-prompt-more[aria-expanded="true"] {
+    opacity: 1;
+}
+
+#folio-preset-root .folio-main-search {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin: 8px 0 12px;
+    padding: 0 7px 0 13px;
+    box-sizing: border-box;
+    background: var(--folio-soft);
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+}
+
+#folio-preset-root .folio-main-search[hidden] {
+    display: none !important;
+}
+
+#folio-preset-root
+.folio-main-search > .fa-magnifying-glass {
+    flex-shrink: 0;
+    font-size: 12px;
+    opacity: .42;
+}
+
+#folio-preset-root .folio-main-search-input {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 42px;
+    margin: 0;
+    padding: 0 5px;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    color: inherit;
+    background: transparent;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    text-shadow: none;
+}
+
+#folio-preset-root
+.folio-main-search-input::placeholder {
+    color: inherit;
+    opacity: .4;
+    font-size: 13px;
+}
+
+#folio-preset-root .folio-search-count {
+    flex-shrink: 0;
+    min-width: 26px;
+    padding: 0 2px;
+    font-size: 11px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: nowrap;
+    opacity: .55;
+}
+
+#folio-preset-root .folio-main-search button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 27px;
+    width: 27px;
+    min-width: 27px;
+    height: 39px;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+    font-size: 12px;
+    opacity: .65;
+}
+
+#folio-preset-root
+.folio-main-search .folio-search-close {
+    font-size: 15px;
+}
+
+#folio-preset-root
+.folio-main-search button:disabled {
+    opacity: .18;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-group-tokens {
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.15px;
+    opacity: .42;
+}
+
+#folio-preset-root
+.folio-group-disabled .folio-group-tokens {
+    opacity: .25;
+}
+
+#folio-preset-root
+.folio-prompt.folio-search-hit,
+#folio-preset-root
+.folio-group-bar.folio-search-hit {
+    background: color-mix(
+        in srgb,
+        currentColor 12%,
+        transparent
+    );
+    box-shadow: inset 2px 0 0
+        color-mix(
+            in srgb,
+            currentColor 40%,
+            transparent
+        );
+}
+
+#folio-preset-root .folio-tool-menu {
+    position: relative;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    width: min(220px, 90%);
+    max-height: min(320px, 48dvh);
+    margin: 0 10px 8px auto;
+    padding: 5px 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-sizing: border-box;
+    color: inherit;
+    background-color: var(
+        --SmartThemeBlurTintColor,
+        Canvas
+    );
+    border: .5px solid color-mix(
+        in srgb,
+        currentColor 10%,
+        transparent
+    );
+    border-radius: 0;
+    box-shadow: 0 6px 24px #00000012;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+}
+
+#folio-preset-root .folio-tool-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    gap: 12px;
+    width: 100%;
+    min-height: 43px;
+    padding: 9px 15px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+    color: inherit;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.55;
+}
+
+#folio-preset-root
+.folio-tool-item > .fa-solid {
+    flex: 0 0 15px;
+    width: 15px;
+    font-size: 12px;
+    opacity: .6;
+    text-align: center;
+}
+
+#folio-preset-root
+.folio-tool-item > span:last-child {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-tool-item:active {
+    background: var(--folio-soft);
+}
+
+#folio-preset-root .folio-tool-notice {
+    padding: 8px 15px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.65;
+    opacity: .58;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-copy-area {
+    display: block;
+    width: calc(100% - 20px);
+    min-height: 125px;
+    margin: 8px 10px;
+    padding: 9px;
+    box-sizing: border-box;
+    background: var(--folio-soft);
+    color: inherit;
+    font-family: inherit;
+    font-size: 16px;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    resize: vertical;
+}
+
+@media (max-width: 390px) {
+    #folio-preset-root .folio-tool-search,
+    #folio-preset-root .folio-tool-more {
+        width: 24px;
+        min-width: 24px;
+    }
+
+    #folio-preset-root .folio-prompt-more {
+        width: 22px;
+        min-width: 22px;
+    }
+
+    #folio-preset-root .folio-group-tokens {
+        font-size: 9.5px;
+    }
+
+    #folio-preset-root .folio-main-search {
+        gap: 3px;
+        padding-left: 10px;
+        padding-right: 4px;
+    }
+
+    #folio-preset-root .folio-main-search button {
+        flex-basis: 25px;
+        min-width: 25px;
+    }
+}
+
+
 /* Folio 成员选择 */
 
 #folio-preset-root .folio-create-group {
