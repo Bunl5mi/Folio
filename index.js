@@ -1639,7 +1639,7 @@ management = modules[6].createManagement({
     }
 });
 
-.tools = modules[7].createTools({
+tools = modules[7].createTools({
     host,
     toolbar: find('.folio-toolbar'),
     itemsArea,
