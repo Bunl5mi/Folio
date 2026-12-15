@@ -573,10 +573,33 @@ if (!node) return;
 
 addItem(
     node,
+    '复制为新条目',
+    'fa-clone',
+    () => {
+        if (!valid(model)) return;
+
+        closeMenu();
+
+        library.duplicatePrompt(prompt);
+    }
+);
+
+addItem(
+    node,
+    '复制提示词正文',
+    'fa-copy',
+    () => {
+        void copyPrompt(model, prompt);
+    }
+);
+
+addItem(
+    node,
     '收藏此条目',
     'fa-bookmark',
     () => {
         closeMenu();
+
         library.capture(prompt);
     }
 );
@@ -613,28 +636,50 @@ addItem(
     }
 );
 
-
 addItem(
     node,
-    '复制提示词',
-    'fa-copy',
+    '在上方新建条目',
+    'fa-square-plus',
     () => {
-        void copyPrompt(model, prompt);
+        if (!valid(model)) return;
+
+        closeMenu();
+
+        library.createAt(
+            prompt,
+            'before'
+        );
     }
 );
 
+addItem(
+    node,
+    '在下方新建条目',
+    'fa-square-plus',
+    () => {
+        if (!valid(model)) return;
 
-            addItem(
-                node,
-                '移动至分组',
-                'fa-folder-open',
-                () => chooseGroup(
-                    node,
-                    model,
-                    prompt,
-                    group
-                )
-            );
+        closeMenu();
+
+        library.createAt(
+            prompt,
+            'after'
+        );
+    }
+);
+
+addItem(
+    node,
+    '移动至分组',
+    'fa-folder-open',
+    () => chooseGroup(
+        node,
+        model,
+        prompt,
+        group
+    )
+);
+
 
             if (group) {
                 addItem(
