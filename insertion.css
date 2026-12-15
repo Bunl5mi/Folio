@@ -1,3 +1,66 @@
+/* 新建条目 */
+
+#folio-preset-root .fi-advanced {
+    flex-shrink: 0;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#folio-preset-root .fi-advanced > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 42px;
+    padding: 0 12px;
+    margin: 0;
+    color: inherit;
+    background: var(--fl-soft);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+}
+
+#folio-preset-root
+.fi-advanced > summary::-webkit-details-marker {
+    display: none;
+}
+
+#folio-preset-root
+.fi-advanced > summary::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    opacity: .5;
+    transition: transform .18s ease;
+}
+
+#folio-preset-root
+.fi-advanced[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+#folio-preset-root
+.fi-advanced[open] > summary {
+    margin-bottom: 14px;
+}
+
+#folio-preset-root
+.fi-advanced .fl-field {
+    margin-bottom: 12px;
+}
+
+
 /* 收藏插入 */
 
 #folio-preset-root .fi-body {
