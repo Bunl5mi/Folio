@@ -519,7 +519,10 @@ async function togglePrompt(
 
         updatePromptDisplay(row, prompt);
 
-        updateGroupCount(group);
+updateGroupCount(group);
+
+tools?.refreshTokens();
+
 
         lastSignature = JSON.stringify(current);
 
@@ -700,6 +703,14 @@ for (const info of decorations.trailing) {
     row.append(type, name, controls, tokens);
 
 drag?.addPromptHandle(row, prompt);
+
+tools?.addPromptMenu(
+    row,
+    controls,
+    prompt,
+    group
+);
+
 
 
     updatePromptDisplay(row, prompt);
@@ -883,6 +894,9 @@ management?.addGroupMenu(
     header,
     group
 );
+
+tools?.updateGroupTokens(group, bar);
+
 
 
 
@@ -1223,7 +1237,10 @@ function updateExistingModel(next) {
 }
 
 
-            viewButton.disabled = false;
+            tools?.refreshTokens();
+
+viewButton.disabled = false;
+
 
         } catch (error) {
             if (attempt < 5) {
@@ -1275,6 +1292,8 @@ function updateExistingModel(next) {
 
     drag?.cancel();
 management?.close();
+tools?.reset();
+
 
 
 
@@ -1463,6 +1482,8 @@ management?.close();
 let generation = null;
 let drag = null;
 let management = null;
+let tools = null;
+
 
 let sortingBusy = false;
 
@@ -1509,8 +1530,7 @@ let sortingBusy = false;
 generation?.dispose();
 drag?.dispose();
 management?.dispose();
-
-
+tools?.dispose();
 
 
     operationBusy = false;
@@ -1561,7 +1581,9 @@ management?.dispose();
     import('./actions.js?v=0.3.2'),
     import('./generation.js'),
 import('./drag.js'),
-import('./management.js')
+import('./management.js'),
+import('./tools.js')
+
 
 ]);
 
@@ -1616,6 +1638,67 @@ management = modules[6].createManagement({
         }
     }
 });
+
+.tools = modules[7].createTools({
+    host,
+    toolbar: find('.folio-toolbar'),
+    itemsArea,
+
+    getManager: manager,
+    getPreset: presetName,
+    getModel: () => current,
+
+    isBusy: () =>
+        destroyed ||
+        operationBusy ||
+        sortingBusy,
+
+    groupEnabled: (preset, group) =>
+        generation.enabled(preset, group),
+
+    refresh() {
+        if (destroyed) return;
+
+        lastSignature = '';
+
+        window.clearTimeout(timer);
+
+        const ticket = ++revision;
+
+        sync(ticket);
+    },
+
+    showGroups() {
+        if (!current) return;
+
+        preview = true;
+        showPreview();
+    },
+
+    expandGroup(group) {
+        if (!current || !isFolded(group)) {
+            return;
+        }
+
+        const wrapper = [...itemsArea.children]
+            .find(node =>
+                node.dataset.groupId === group.id
+            );
+
+        wrapper?.querySelector(
+            '.folio-group-heading'
+        )?.click();
+    },
+
+    notify(text) {
+        if (window.toastr?.info) {
+            window.toastr.info(text);
+        } else {
+            setWarning(text);
+        }
+    }
+});
+
 
 drag = modules[5].createDrag({
     root: itemsArea,
