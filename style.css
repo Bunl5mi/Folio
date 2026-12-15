@@ -246,10 +246,18 @@
     opacity: .5;
 }
 
-.folio-selection-dialog button:focus-visible {
+.folio-selection-dialog
+button:not(.folio-selection-row):focus-visible {
     outline: 1px solid currentColor;
     outline-offset: -2px;
 }
+
+.folio-selection-dialog
+.folio-selection-row:focus-visible {
+    outline: none;
+    background: var(--selection-active);
+}
+
 
 .folio-selection-dialog input {
     appearance: none;
@@ -495,9 +503,28 @@
 }
 
 .folio-range-anchor .folio-selection-check {
-    outline: 1px solid currentColor;
-    outline-offset: 3px;
+    position: relative;
+    border-color: currentColor;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
 }
+
+.folio-range-anchor .folio-selection-check
+.fa-solid {
+    visibility: hidden;
+}
+
+.folio-range-anchor .folio-selection-check::after {
+    content: "";
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    background: currentColor;
+    border-radius: 0;
+    opacity: .75;
+}
+
 
 .folio-selection-label {
     flex: 1;
