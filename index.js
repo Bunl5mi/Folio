@@ -535,6 +535,9 @@ for (const info of decorations.trailing) {
 
     row.append(type, name, controls, tokens);
 
+drag?.addPromptHandle(row, prompt);
+
+
     updatePromptDisplay(row, prompt);
 
     return row;
@@ -708,6 +711,9 @@ toggle.addEventListener('click', event => {
 refreshGroupSwitch();
 
 bar.append(header, toggle);
+
+drag?.addGroupHandle(bar, group);
+
 
 
         const body = create(
@@ -1077,10 +1083,11 @@ function updateExistingModel(next) {
     function scheduleSync(delay = 80) {
     if (destroyed) return;
 
-    if (operationBusy) {
-        pendingRefresh = true;
-        return;
-    }
+    if (operationBusy || sortingBusy) {
+    pendingRefresh = true;
+    return;
+}
+
 
     const ticket = ++revision;
 
@@ -1095,6 +1102,9 @@ function updateExistingModel(next) {
 
     function resetPreset() {
     if (destroyed) return;
+
+    drag?.cancel();
+
 
     operationRevision++;
     operationBusy = false;
@@ -1279,6 +1289,8 @@ function updateExistingModel(next) {
 
 
 let generation = null;
+let drag = null;
+let sortingBusy = false;
 
 
 
@@ -1321,6 +1333,8 @@ let generation = null;
 
     actions?.dispose();
 generation?.dispose();
+drag?.dispose();
+
 
 
     operationBusy = false;
@@ -1369,7 +1383,9 @@ generation?.dispose();
     import('../../../../script.js'),
     import('./groups.js?v=0.2.0'),
     import('./actions.js?v=0.3.2'),
-    import('./generation.js')
+    import('./generation.js'),
+import('./drag.js')
+
 ]);
 
 
@@ -1386,6 +1402,46 @@ generation = modules[4].createGeneration({
 });
 
 generation.attach(manager());
+drag = modules[5].createDrag({
+    root: itemsArea,
+    getManager: manager,
+    getModel: () => current,
+    getPreset: presetName,
+    getList: () => nativeList,
+    buildModel: groupModule.buildModel,
+
+    isBusy: () =>
+        operationBusy ||
+        sortingBusy ||
+        destroyed,
+
+    setBusy(value) {
+        sortingBusy = value;
+
+        host.classList.toggle(
+            'folio-sort-saving',
+            value
+        );
+
+        if (value) {
+            revision++;
+            window.clearTimeout(timer);
+        }
+    },
+
+    refresh() {
+        pendingRefresh = false;
+        scheduleSync(60);
+    },
+
+    notify(text) {
+        if (window.toastr?.warning) {
+            window.toastr.warning(text);
+        } else {
+            setWarning(text);
+        }
+    }
+});
 
 
 actions = actionModule.createActions({
