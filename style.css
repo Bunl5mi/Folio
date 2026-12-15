@@ -1,0 +1,319 @@
+#folio-extension-panel {
+    --folio-line: color-mix(
+        in srgb,
+        currentColor 11%,
+        transparent
+    );
+
+    --folio-soft: color-mix(
+        in srgb,
+        currentColor 4%,
+        transparent
+    );
+
+    --folio-hover: color-mix(
+        in srgb,
+        currentColor 7%,
+        transparent
+    );
+
+    width: 100%;
+    min-width: 0;
+    margin: 8px 0 16px;
+    padding: 0;
+    color: var(--SmartThemeBodyColor, inherit);
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "SF Pro Text",
+        "PingFang SC",
+        sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
+    text-shadow: none;
+    letter-spacing: 0;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#folio-extension-panel *,
+#folio-extension-panel *::before,
+#folio-extension-panel *::after {
+    box-sizing: border-box;
+}
+
+#folio-extension-panel [hidden] {
+    display: none !important;
+}
+
+#folio-extension-panel .folio-ext-shell {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#folio-extension-panel .folio-ext-heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 52px;
+    padding: 0 15px;
+    margin: 0;
+    list-style: none;
+    cursor: pointer;
+    background: var(--folio-soft);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+#folio-extension-panel
+.folio-ext-heading::-webkit-details-marker {
+    display: none;
+}
+
+#folio-extension-panel .folio-ext-brand {
+    flex: 1;
+    min-width: 0;
+    font-size: 20px;
+    line-height: 1;
+    font-weight: 600;
+    letter-spacing: -.65px;
+}
+
+#folio-extension-panel .folio-ext-version {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: .42;
+    letter-spacing: .4px;
+    font-variant-numeric: tabular-nums;
+}
+
+#folio-extension-panel .folio-ext-arrow {
+    width: 20px;
+    font-size: 19px;
+    text-align: center;
+    opacity: .5;
+    line-height: 1;
+    transform: rotate(-90deg);
+    transition: transform .2s ease;
+}
+
+#folio-extension-panel
+.folio-ext-shell[open]
+.folio-ext-arrow {
+    transform: rotate(0deg);
+}
+
+#folio-extension-panel .folio-ext-body {
+    padding: 17px 15px 15px;
+}
+
+#folio-extension-panel .folio-ext-caption {
+    font-size: 11px;
+    font-weight: 450;
+    letter-spacing: 1.4px;
+    opacity: .47;
+}
+
+#folio-extension-panel .folio-ext-status {
+    margin: 8px 0 20px;
+    font-size: 15px;
+    font-weight: 550;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+#folio-extension-panel .folio-ext-results {
+    min-width: 0;
+}
+
+#folio-extension-panel .folio-ext-section {
+    margin-top: 25px;
+    margin-bottom: 5px;
+    padding: 0 0 9px;
+    font-size: 12px;
+    font-weight: 550;
+    letter-spacing: .65px;
+    opacity: .55;
+    border-bottom: .5px solid var(--folio-line);
+}
+
+#folio-extension-panel .folio-ext-section:first-child {
+    margin-top: 0;
+}
+
+#folio-extension-panel .folio-ext-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    min-height: 39px;
+    padding: 5px 0;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#folio-extension-panel .folio-ext-label {
+    flex: 1;
+    min-width: 0;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+}
+
+#folio-extension-panel .folio-ext-value {
+    flex-shrink: 0;
+    text-align: right;
+    font-size: 12px;
+    font-weight: 450;
+    font-variant-numeric: tabular-nums;
+    opacity: .7;
+}
+
+#folio-extension-panel
+.folio-ext-value[data-state="ok"] {
+    opacity: .72;
+}
+
+#folio-extension-panel
+.folio-ext-value[data-state="missing"] {
+    color: #bb8262;
+    opacity: .93;
+}
+
+#folio-extension-panel .folio-ext-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 12px;
+    margin-top: 23px;
+    padding-top: 17px;
+    border-top: .5px solid var(--folio-line);
+}
+
+#folio-extension-panel .folio-ext-actions button {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 90px;
+    min-height: 40px;
+    padding: 8px 15px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    background: transparent;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 450;
+    color: inherit;
+    text-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+        opacity .18s ease,
+        background .18s ease;
+}
+
+#folio-extension-panel
+.folio-ext-actions
+.folio-ext-check {
+    opacity: .65;
+}
+
+#folio-extension-panel
+.folio-ext-actions
+.folio-ext-copy {
+    background: var(--folio-hover);
+    font-weight: 550;
+}
+
+#folio-extension-panel
+.folio-ext-actions
+button:active {
+    opacity: .4;
+}
+
+#folio-extension-panel
+.folio-ext-actions
+button:disabled {
+    opacity: .3;
+    pointer-events: none;
+}
+
+#folio-extension-panel
+.folio-ext-actions
+button:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+}
+
+#folio-extension-panel .folio-ext-output {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 220px;
+    max-height: 45dvh;
+    margin: 16px 0 0;
+    padding: 13px;
+    resize: vertical;
+    border: 0;
+    border-radius: 0;
+    background: var(--folio-soft);
+    color: inherit;
+    box-shadow: none;
+    text-shadow: none;
+    outline: none;
+    font-family:
+        ui-monospace,
+        "SFMono-Regular",
+        monospace;
+    font-size: 12px;
+    line-height: 1.75;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+@media (max-width: 400px) {
+    #folio-extension-panel .folio-ext-heading {
+        padding: 0 12px;
+    }
+
+    #folio-extension-panel .folio-ext-body {
+        padding: 15px 12px;
+    }
+
+    #folio-extension-panel .folio-ext-row {
+        min-height: 38px;
+        gap: 10px;
+    }
+
+    #folio-extension-panel .folio-ext-actions {
+        gap: 8px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #folio-extension-panel *,
+    #folio-extension-panel *::before,
+    #folio-extension-panel *::after {
+        transition: none !important;
+        animation: none !important;
+    }
+}
