@@ -1,4 +1,5 @@
 import { createLibrary } from './library.js';
+import { createSearch } from './search.js';
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
@@ -190,11 +191,7 @@ export function createTools(options) {
 
     let disposed = false;
     let menu = null;
-    let activeRow = null;
-    let results = [];
-    let position = -1;
-    let searchTimer = 0;
-    let jumpTicket = 0;
+    
 
 const library = createLibrary(options);
 
@@ -222,326 +219,37 @@ const library = createLibrary(options);
         toolbar.append(searchButton, moreButton);
     }
 
-    const searchBar = create(
-        'div',
-        'folio-main-search'
+function valid(model) {
+    return Boolean(
+        !disposed &&
+        !isBusy() &&
+        model &&
+        getModel() === model &&
+        model.preset === getPreset()
+    );
+}
+
+function closeMenu() {
+    if (!menu) return;
+
+    menu.node.remove();
+
+    menu.button.setAttribute(
+        'aria-expanded',
+        'false'
     );
 
-    searchBar.hidden = true;
+    menu = null;
+}
 
-    const search = create(
-        'input',
-        'folio-main-search-input'
-    );
+const searchModule = createSearch({
+    ...options,
+    searchButton,
+    closeMenu
+});
 
-    search.type = 'text';
-    search.placeholder = '搜索条目或分组';
-    search.autocomplete = 'off';
+const searchBar = searchModule.searchBar;
 
-    const count = create(
-        'span',
-        'folio-search-count'
-    );
-
-    const previous = button(
-        'folio-search-prev',
-        'fa-chevron-up',
-        '上一个结果'
-    );
-
-    const next = button(
-        'folio-search-next',
-        'fa-chevron-down',
-        '下一个结果'
-    );
-
-    const dismiss = button(
-        'folio-search-close',
-        'fa-xmark',
-        '关闭搜索'
-    );
-
-    searchBar.append(
-        icon('fa-magnifying-glass'),
-        search,
-        count,
-        previous,
-        next,
-        dismiss
-    );
-
-    toolbar.after(searchBar);
-
-    function valid(model) {
-        return Boolean(
-            !disposed &&
-            !isBusy() &&
-            model &&
-            getModel() === model &&
-            model.preset === getPreset()
-        );
-    }
-
-    function closeMenu() {
-        if (!menu) return;
-
-        menu.node.remove();
-
-        menu.button.setAttribute(
-            'aria-expanded',
-            'false'
-        );
-
-        menu = null;
-    }
-
-    function clearHighlight() {
-        activeRow?.classList.remove(
-            'folio-search-hit'
-        );
-
-        activeRow = null;
-    }
-
-    function closeSearch() {
-        jumpTicket++;
-
-        window.clearTimeout(searchTimer);
-
-        searchBar.hidden = true;
-        search.value = '';
-
-        results = [];
-        position = -1;
-
-        clearHighlight();
-
-        searchButton.setAttribute(
-            'aria-expanded',
-            'false'
-        );
-    }
-
-    function updateCount() {
-        count.textContent = search.value.trim()
-            ? `${results.length ? position + 1 : 0}/${results.length}`
-            : '';
-
-        previous.disabled = !results.length;
-        next.disabled = !results.length;
-    }
-
-    function locate() {
-        clearHighlight();
-
-        if (!results.length) return;
-
-        const model = getModel();
-
-        if (!valid(model)) return;
-
-        const result = results[position];
-
-        if (!result) return;
-
-        const ticket = ++jumpTicket;
-
-        showGroups();
-
-        if (result.group && result.prompt) {
-            expandGroup(result.group);
-        }
-
-        requestAnimationFrame(() => {
-            if (
-                disposed ||
-                ticket !== jumpTicket ||
-                searchBar.hidden ||
-                getModel() !== model
-            ) return;
-
-            let node = null;
-
-            if (result.prompt) {
-                node = [...itemsArea.querySelectorAll(
-                    '.folio-prompt'
-                )].find(row =>
-                    row.dataset.promptId === result.prompt.id
-                );
-            } else {
-                const wrapper = [...itemsArea.children]
-                    .find(row =>
-                        row.dataset.groupId === result.group.id
-                    );
-
-                node = wrapper?.querySelector(
-                    '.folio-group-bar'
-                );
-            }
-
-            if (!node) return;
-
-            node.classList.add('folio-search-hit');
-
-            activeRow = node;
-
-            node.scrollIntoView({
-                block: 'center',
-                inline: 'nearest',
-                behavior: 'smooth'
-            });
-        });
-    }
-
-    function runSearch(jump = true) {
-        const model = getModel();
-
-        if (!model || searchBar.hidden) return;
-
-        const keyword = search.value
-            .trim()
-            .toLowerCase();
-
-        results = [];
-        position = -1;
-
-        if (!keyword) {
-            clearHighlight();
-            updateCount();
-            return;
-        }
-
-        for (const item of model.items) {
-            if (item.type === 'prompt') {
-                if (
-                    item.prompt.name
-                        .toLowerCase()
-                        .includes(keyword)
-                ) {
-                    results.push({
-                        prompt: item.prompt,
-                        group: null
-                    });
-                }
-
-                continue;
-            }
-
-            const group = item.group;
-
-            if (
-                group.name
-                    .toLowerCase()
-                    .includes(keyword)
-            ) {
-                results.push({
-                    prompt: null,
-                    group
-                });
-            }
-
-            for (const prompt of group.children) {
-                if (
-                    prompt.name
-                        .toLowerCase()
-                        .includes(keyword)
-                ) {
-                    results.push({
-                        prompt,
-                        group
-                    });
-                }
-            }
-        }
-
-        if (results.length) {
-            position = 0;
-        }
-
-        updateCount();
-
-        if (jump) locate();
-    }
-
-    function step(direction) {
-        if (!results.length) return;
-
-        position = (
-            position +
-            direction +
-            results.length
-        ) % results.length;
-
-        updateCount();
-        locate();
-    }
-
-    searchButton.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        closeMenu();
-
-        if (!searchBar.hidden) {
-            closeSearch();
-            return;
-        }
-
-        if (!valid(getModel())) return;
-
-        showGroups();
-
-        searchBar.hidden = false;
-
-        searchButton.setAttribute(
-            'aria-expanded',
-            'true'
-        );
-
-        updateCount();
-
-        search.focus({
-            preventScroll: true
-        });
-    });
-
-    search.addEventListener('input', () => {
-        window.clearTimeout(searchTimer);
-
-        searchTimer = window.setTimeout(
-            () => runSearch(),
-            180
-        );
-    });
-
-    search.addEventListener('keydown', event => {
-        if (event.isComposing) return;
-
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            step(event.shiftKey ? -1 : 1);
-        }
-
-        if (event.key === 'Escape') {
-            event.preventDefault();
-            closeSearch();
-        }
-    });
-
-    previous.addEventListener(
-        'click',
-        () => step(-1)
-    );
-
-    next.addEventListener(
-        'click',
-        () => step(1)
-    );
-
-    dismiss.addEventListener(
-        'click',
-        closeSearch
-    );
 
     function addItem(node, label, symbol, action) {
         const item = button(
@@ -1279,9 +987,10 @@ function updateGroupTokens(group, bar) {
 
     function reset() {
     closeMenu();
-    closeSearch();
+    searchModule.reset();
     library.close();
 }
+
 
 function dispose() {
     disposed = true;
@@ -1289,6 +998,8 @@ function dispose() {
     reset();
 
     library.dispose();
+searchModule.dispose();
+
 
 
         document.removeEventListener(
@@ -1299,7 +1010,6 @@ function dispose() {
 
         searchButton.remove();
         moreButton.remove();
-        searchBar.remove();
     }
 
     return {
