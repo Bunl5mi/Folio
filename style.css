@@ -1,25 +1,26 @@
-#folio-extension-panel {
-    --folio-line: color-mix(
-        in srgb,
-        currentColor 11%,
-        transparent
-    );
-
+#folio-preset-root {
     --folio-soft: color-mix(
         in srgb,
-        currentColor 4%,
+        currentColor 5%,
         transparent
     );
 
-    --folio-hover: color-mix(
+    --folio-line: color-mix(
         in srgb,
-        currentColor 7%,
+        currentColor 10%,
         transparent
     );
 
+    --folio-muted: color-mix(
+        in srgb,
+        currentColor 48%,
+        transparent
+    );
+
+    display: block;
     width: 100%;
     min-width: 0;
-    margin: 8px 0 16px;
+    margin: 0;
     padding: 0;
     color: var(--SmartThemeBodyColor, inherit);
     font-family:
@@ -28,291 +29,339 @@
         "SF Pro Text",
         "PingFang SC",
         sans-serif;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 400;
     line-height: 1.5;
-    text-shadow: none;
     letter-spacing: 0;
+    text-shadow: none;
     -webkit-tap-highlight-color: transparent;
 }
 
-#folio-extension-panel *,
-#folio-extension-panel *::before,
-#folio-extension-panel *::after {
+#folio-preset-root *,
+#folio-preset-root *::before,
+#folio-preset-root *::after {
     box-sizing: border-box;
 }
 
-#folio-extension-panel [hidden] {
+#folio-preset-root [hidden] {
     display: none !important;
 }
 
-#folio-extension-panel .folio-ext-shell {
-    width: 100%;
-    margin: 0;
-    padding: 0;
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
+#completion_prompt_manager_list.folio-native-hidden {
+    display: none !important;
 }
 
-#folio-extension-panel .folio-ext-heading {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    min-height: 52px;
-    padding: 0 15px;
-    margin: 0;
-    list-style: none;
-    cursor: pointer;
-    background: var(--folio-soft);
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
-    user-select: none;
-    -webkit-user-select: none;
-    touch-action: manipulation;
-}
-
-#folio-extension-panel
-.folio-ext-heading::-webkit-details-marker {
-    display: none;
-}
-
-#folio-extension-panel .folio-ext-brand {
-    flex: 1;
-    min-width: 0;
-    font-size: 20px;
-    line-height: 1;
-    font-weight: 600;
-    letter-spacing: -.65px;
-}
-
-#folio-extension-panel .folio-ext-version {
-    font-size: 11px;
-    font-weight: 400;
-    opacity: .42;
-    letter-spacing: .4px;
-    font-variant-numeric: tabular-nums;
-}
-
-#folio-extension-panel .folio-ext-arrow {
-    width: 20px;
-    font-size: 19px;
-    text-align: center;
-    opacity: .5;
-    line-height: 1;
-    transform: rotate(-90deg);
-    transition: transform .2s ease;
-}
-
-#folio-extension-panel
-.folio-ext-shell[open]
-.folio-ext-arrow {
-    transform: rotate(0deg);
-}
-
-#folio-extension-panel .folio-ext-body {
-    padding: 17px 15px 15px;
-}
-
-#folio-extension-panel .folio-ext-caption {
-    font-size: 11px;
-    font-weight: 450;
-    letter-spacing: 1.4px;
-    opacity: .47;
-}
-
-#folio-extension-panel .folio-ext-status {
-    margin: 8px 0 20px;
-    font-size: 15px;
-    font-weight: 550;
-    line-height: 1.6;
-    overflow-wrap: anywhere;
-}
-
-#folio-extension-panel .folio-ext-results {
-    min-width: 0;
-}
-
-#folio-extension-panel .folio-ext-section {
-    margin-top: 25px;
-    margin-bottom: 5px;
-    padding: 0 0 9px;
-    font-size: 12px;
-    font-weight: 550;
-    letter-spacing: .65px;
-    opacity: .55;
-    border-bottom: .5px solid var(--folio-line);
-}
-
-#folio-extension-panel .folio-ext-section:first-child {
-    margin-top: 0;
-}
-
-#folio-extension-panel .folio-ext-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    min-height: 39px;
-    padding: 5px 0;
-    font-size: 13px;
-    line-height: 1.6;
-}
-
-#folio-extension-panel .folio-ext-label {
-    flex: 1;
-    min-width: 0;
-    font-weight: 400;
-    overflow-wrap: anywhere;
-}
-
-#folio-extension-panel .folio-ext-value {
-    flex-shrink: 0;
-    text-align: right;
-    font-size: 12px;
-    font-weight: 450;
-    font-variant-numeric: tabular-nums;
-    opacity: .7;
-}
-
-#folio-extension-panel
-.folio-ext-value[data-state="ok"] {
-    opacity: .72;
-}
-
-#folio-extension-panel
-.folio-ext-value[data-state="missing"] {
-    color: #bb8262;
-    opacity: .93;
-}
-
-#folio-extension-panel .folio-ext-actions {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 12px;
-    margin-top: 23px;
-    padding-top: 17px;
-    border-top: .5px solid var(--folio-line);
-}
-
-#folio-extension-panel .folio-ext-actions button {
+#folio-preset-root button {
     appearance: none;
     -webkit-appearance: none;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 90px;
-    min-height: 40px;
-    padding: 8px 15px;
     margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
     border: 0;
     border-radius: 0;
-    outline: none;
     box-shadow: none;
-    background: transparent;
-    font: inherit;
-    font-size: 13px;
-    font-weight: 450;
-    color: inherit;
     text-shadow: none;
+    font: inherit;
     cursor: pointer;
     touch-action: manipulation;
-    transition:
-        opacity .18s ease,
-        background .18s ease;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
 }
 
-#folio-extension-panel
-.folio-ext-actions
-.folio-ext-check {
-    opacity: .65;
-}
-
-#folio-extension-panel
-.folio-ext-actions
-.folio-ext-copy {
-    background: var(--folio-hover);
-    font-weight: 550;
-}
-
-#folio-extension-panel
-.folio-ext-actions
-button:active {
-    opacity: .4;
-}
-
-#folio-extension-panel
-.folio-ext-actions
-button:disabled {
+#folio-preset-root button:disabled {
     opacity: .3;
     pointer-events: none;
 }
 
-#folio-extension-panel
-.folio-ext-actions
-button:focus-visible {
+#folio-preset-root button:focus-visible {
     outline: 1px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: -2px;
 }
 
-#folio-extension-panel .folio-ext-output {
-    appearance: none;
-    -webkit-appearance: none;
-    display: block;
+#folio-preset-root .folio-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 54px;
+    width: 100%;
+    padding: 4px 7px;
+}
+
+#folio-preset-root .folio-toolbar-title {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+}
+
+#folio-preset-root .folio-toolbar-title strong {
+    font-size: 16px;
+    line-height: 1.3;
+    font-weight: 600;
+    letter-spacing: -.35px;
+}
+
+#folio-preset-root .folio-summary {
+    font-size: 10px;
+    font-weight: 400;
+    line-height: 1.5;
+    opacity: .48;
+    font-variant-numeric: tabular-nums;
+}
+
+#folio-preset-root .folio-toolbar button {
+    flex-shrink: 0;
+    min-height: 40px;
+    font-size: 12px;
+    font-weight: 450;
+    letter-spacing: .1px;
+}
+
+#folio-preset-root .folio-fold-all {
+    opacity: .6;
+}
+
+#folio-preset-root .folio-view {
+    font-weight: 550;
+}
+
+#folio-preset-root .folio-toolbar button:active {
+    opacity: .35;
+}
+
+#folio-preset-root .folio-warning {
+    padding: 3px 7px 12px;
+    font-size: 11px;
+    line-height: 1.65;
+    opacity: .58;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-preview {
     width: 100%;
     min-width: 0;
-    min-height: 220px;
-    max-height: 45dvh;
-    margin: 16px 0 0;
-    padding: 13px;
-    resize: vertical;
-    border: 0;
-    border-radius: 0;
-    background: var(--folio-soft);
-    color: inherit;
-    box-shadow: none;
-    text-shadow: none;
-    outline: none;
-    font-family:
-        ui-monospace,
-        "SFMono-Regular",
-        monospace;
-    font-size: 12px;
-    line-height: 1.75;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    overscroll-behavior: contain;
-    user-select: text;
-    -webkit-user-select: text;
+    margin: 0;
+    padding: 0 0 8px;
 }
 
-@media (max-width: 400px) {
-    #folio-extension-panel .folio-ext-heading {
-        padding: 0 12px;
+#folio-preset-root .folio-items {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    gap: 5px;
+}
+
+#folio-preset-root .folio-group {
+    display: block;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+#folio-preset-root .folio-group-heading {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-height: 47px;
+    padding: 7px 13px 7px 10px;
+    gap: 10px;
+    color: inherit;
+    background: var(--folio-soft);
+    border: 0;
+    border-radius: 0;
+    text-align: left;
+    transition: background .16s ease;
+}
+
+#folio-preset-root .folio-group-heading:active {
+    background: color-mix(
+        in srgb,
+        currentColor 9%,
+        transparent
+    );
+}
+
+#folio-preset-root .folio-chevron {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 16px;
+    min-width: 16px;
+    height: 24px;
+    opacity: .48;
+}
+
+#folio-preset-root .folio-chevron svg {
+    display: block;
+    height: 16px;
+    width: 16px;
+    pointer-events: none;
+    transition: transform .2s
+        cubic-bezier(.22, 1, .36, 1);
+}
+
+#folio-preset-root .folio-open
+.folio-chevron svg {
+    transform: rotate(90deg);
+}
+
+#folio-preset-root .folio-group-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.55;
+    letter-spacing: .15px;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-group-count {
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 450;
+    letter-spacing: .4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: .46;
+}
+
+#folio-preset-root .folio-off-label {
+    flex-shrink: 0;
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: .2px;
+    opacity: .5;
+}
+
+#folio-preset-root .folio-group-disabled
+.folio-group-name {
+    opacity: .55;
+}
+
+#folio-preset-root .folio-group-body {
+    display: block;
+    min-width: 0;
+    margin: 0;
+    padding: 3px 0 5px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}
+
+#folio-preset-root .folio-prompt {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+    padding: 8px 13px 8px 11px;
+    margin: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#folio-preset-root .folio-member {
+    min-height: 41px;
+    padding-left: 30px;
+    padding-right: 13px;
+}
+
+#folio-preset-root .folio-prompt-status {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    min-width: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .52;
+}
+
+#folio-preset-root .folio-disabled
+.folio-prompt-status {
+    background: transparent;
+    border: 1px solid currentColor;
+    opacity: .32;
+}
+
+#folio-preset-root .folio-prompt-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.6;
+    letter-spacing: .05px;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-member
+.folio-prompt-name {
+    font-size: 13.5px;
+}
+
+#folio-preset-root .folio-disabled
+.folio-prompt-name {
+    opacity: .4;
+}
+
+#folio-preset-root .folio-tokens {
+    flex-shrink: 0;
+    min-width: 28px;
+    font-size: 11px;
+    font-weight: 400;
+    text-align: right;
+    letter-spacing: .15px;
+    font-variant-numeric: tabular-nums;
+    opacity: .42;
+}
+
+@media (max-width: 390px) {
+    #folio-preset-root .folio-toolbar {
+        gap: 9px;
     }
 
-    #folio-extension-panel .folio-ext-body {
-        padding: 15px 12px;
+    #folio-preset-root .folio-toolbar button {
+        font-size: 11px;
     }
 
-    #folio-extension-panel .folio-ext-row {
-        min-height: 38px;
-        gap: 10px;
-    }
-
-    #folio-extension-panel .folio-ext-actions {
+    #folio-preset-root .folio-group-heading {
         gap: 8px;
+        padding-right: 11px;
+    }
+
+    #folio-preset-root .folio-group-name {
+        font-size: 14px;
+    }
+
+    #folio-preset-root .folio-member {
+        padding-left: 25px;
+    }
+
+    #folio-preset-root .folio-prompt-name {
+        font-size: 13px;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    #folio-extension-panel *,
-    #folio-extension-panel *::before,
-    #folio-extension-panel *::after {
+    #folio-preset-root *,
+    #folio-preset-root *::before,
+    #folio-preset-root *::after {
         transition: none !important;
         animation: none !important;
     }
