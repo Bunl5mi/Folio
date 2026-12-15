@@ -484,6 +484,57 @@ menuItem(
     }
 );
 
+menuItem(
+    menu,
+    '整组解除链接',
+    'fa-link-slash',
+    () => {
+        closeMenu();
+
+        options.toolbar
+            .closest('#folio-preset-root')
+            ?.dispatchEvent(
+                new CustomEvent(
+                    'folio-removal-group',
+                    {
+                        detail: {
+                            action: 'detach',
+                            group
+                        }
+                    }
+                )
+            );
+    }
+);
+
+menuItem(
+    menu,
+    '删除整个分组',
+    'fa-trash-can',
+    () => {
+        closeMenu();
+
+        options.toolbar
+            .closest('#folio-preset-root')
+            ?.dispatchEvent(
+                new CustomEvent(
+                    'folio-removal-group',
+                    {
+                        detail: {
+                            action: 'delete',
+                            group
+                        }
+                    }
+                )
+            );
+    }
+);
+
+if (menu.lastElementChild) {
+    menu.lastElementChild.style.color = '#c37373';
+}
+
+
 
 
         try {
