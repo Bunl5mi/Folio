@@ -1676,19 +1676,41 @@ tools = modules[7].createTools({
     },
 
     expandGroup(group) {
-        if (!current || !isFolded(group)) {
-            return;
-        }
+    if (!current || !isFolded(group)) {
+        return;
+    }
 
-        const wrapper = [...itemsArea.children]
-            .find(node =>
-                node.dataset.groupId === group.id
-            );
+    const wrapper = [...itemsArea.children]
+        .find(node =>
+            node.dataset.groupId === group.id
+        );
 
-        wrapper?.querySelector(
-            '.folio-group-heading'
-        )?.click();
-    },
+    wrapper?.querySelector(
+        '.folio-group-heading'
+    )?.click();
+},
+
+getFolded(group) {
+    return isFolded(group);
+},
+
+restoreFold(group, collapsed) {
+    if (
+        !current ||
+        !current.groups.includes(group) ||
+        isFolded(group) === collapsed
+    ) return;
+
+    const wrapper = [...itemsArea.children]
+        .find(node =>
+            node.dataset.groupId === group.id
+        );
+
+    wrapper?.querySelector(
+        '.folio-group-heading'
+    )?.click();
+},
+
 
     notify(text) {
         if (window.toastr?.info) {
