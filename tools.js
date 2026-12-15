@@ -1,3 +1,5 @@
+import { createLibrary } from './library.js';
+
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
 function create(tag, cls, text) {
@@ -193,6 +195,9 @@ export function createTools(options) {
     let position = -1;
     let searchTimer = 0;
     let jumpTicket = 0;
+
+const library = createLibrary(options);
+
 
     const searchButton = button(
         'folio-tool-search',
@@ -856,17 +861,27 @@ export function createTools(options) {
             if (!valid(model)) return;
 
             const node = openMenu(more, row);
+if (!node) return;
 
-            if (!node) return;
+addItem(
+    node,
+    '收藏此条目',
+    'fa-bookmark',
+    () => {
+        closeMenu();
+        library.capture(prompt);
+    }
+);
 
-            addItem(
-                node,
-                '复制提示词',
-                'fa-copy',
-                () => {
-                    void copyPrompt(model, prompt);
-                }
-            );
+addItem(
+    node,
+    '复制提示词',
+    'fa-copy',
+    () => {
+        void copyPrompt(model, prompt);
+    }
+);
+
 
             addItem(
                 node,
@@ -1263,14 +1278,18 @@ function updateGroupTokens(group, bar) {
     );
 
     function reset() {
-        closeMenu();
-        closeSearch();
-    }
+    closeMenu();
+    closeSearch();
+    library.close();
+}
 
-    function dispose() {
-        disposed = true;
+function dispose() {
+    disposed = true;
 
-        reset();
+    reset();
+
+    library.dispose();
+
 
         document.removeEventListener(
             'pointerdown',
