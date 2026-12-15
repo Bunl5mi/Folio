@@ -1280,52 +1280,6 @@ function updateExistingModel(next) {
 
 let generation = null;
 
-const sortCheck = create(
-    'button',
-    'folio-sort-check',
-    '排序接口'
-);
-
-sortCheck.type = 'button';
-
-find('.folio-toolbar').appendChild(sortCheck);
-
-sortCheck.onclick = async () => {
-    const pm = manager();
-
-    if (!pm) return;
-
-    const names = [
-        'makeDraggable',
-        'saveServiceSettings',
-        'render',
-        'renderDebounced',
-        'addPromptOrderForCharacter',
-        'removePromptOrderForCharacter'
-    ];
-
-    const result = names.map(name =>
-        name + '\n' +
-        String(pm[name] || '不存在')
-    ).join('\n\n');
-
-    try {
-        await navigator.clipboard.writeText(result);
-        sortCheck.textContent = '已复制';
-    } catch {
-        const area = create('textarea');
-
-        area.value = result;
-        area.readOnly = true;
-        area.style.width = '100%';
-        area.style.height = '220px';
-
-        warning.after(area);
-
-        area.focus();
-        area.select();
-    }
-};
 
 
     viewButton.addEventListener('click', () => {
