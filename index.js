@@ -1,6 +1,170 @@
 (() => {
     'use strict';
 
+    const ENABLE_KEY = 'ruru_folio_enabled_v1';
+
+    const CONTROL = '__ruruFolioControl';
+
+    window[CONTROL]?.destroy?.();
+
+    let enabled = true;
+
+    try {
+        enabled = localStorage.getItem(
+            ENABLE_KEY
+        ) !== 'false';
+    } catch {}
+
+    let controlObserver = null;
+
+    const panel = document.createElement('div');
+
+    panel.id = 'folio-extension-control';
+
+    panel.innerHTML = `
+        <div class="folio-setting-title">
+            <span class="folio-setting-brand">
+                Folio
+            </span>
+            <span class="folio-setting-label">
+                预设管理
+            </span>
+        </div>
+
+        <button
+            type="button"
+            class="folio-master-switch"
+            role="switch"
+            aria-label="启用 Folio">
+            <span class="folio-master-track">
+                <span class="folio-master-thumb"></span>
+            </span>
+        </button>
+    `;
+
+    const master = panel.querySelector(
+        '.folio-master-switch'
+    );
+
+    function updateMaster() {
+        master.setAttribute(
+            'aria-checked',
+            String(enabled)
+        );
+
+        master.title = enabled
+            ? '关闭 Folio'
+            : '开启 Folio';
+
+        panel.classList.toggle(
+            'folio-master-off',
+            !enabled
+        );
+    }
+
+    function mountControl() {
+        if (panel.isConnected) return;
+
+        const container =
+            document.querySelector(
+                '#extensions_settings2'
+            ) ||
+            document.querySelector(
+                '#extensions_settings'
+            );
+
+        if (container) {
+            container.appendChild(panel);
+        }
+    }
+
+    function controlNotice(text) {
+        if (window.toastr?.warning) {
+            window.toastr.warning(text);
+        } else {
+            window.alert(text);
+        }
+    }
+
+    function changeMaster() {
+        const instance = window.__ruruFolioExtension;
+
+        if (instance?.busy) {
+            controlNotice('请等待当前操作保存完成');
+            return;
+        }
+
+        const next = !enabled;
+
+        try {
+            localStorage.setItem(
+                ENABLE_KEY,
+                String(next)
+            );
+        } catch {
+            controlNotice('插件开关状态保存失败');
+            return;
+        }
+
+        enabled = next;
+
+        if (enabled) {
+            startFolio();
+        } else {
+            instance?.destroy?.();
+        }
+
+        updateMaster();
+    }
+
+    master.addEventListener(
+        'click',
+        changeMaster
+    );
+
+    updateMaster();
+    mountControl();
+
+    controlObserver = new MutationObserver(() => {
+        if (!panel.isConnected) {
+            mountControl();
+        }
+    });
+
+    controlObserver.observe(
+        document.documentElement,
+        {
+            childList: true,
+            subtree: true
+        }
+    );
+
+    window[CONTROL] = {
+        destroy() {
+            controlObserver?.disconnect();
+
+            master.removeEventListener(
+                'click',
+                changeMaster
+            );
+
+            panel.remove();
+
+            window.__ruruFolioExtension?.destroy?.();
+
+            delete window[CONTROL];
+        }
+    };
+
+    if (enabled) {
+        startFolio();
+    } else {
+        window.__ruruFolioExtension?.destroy?.();
+    }
+
+    function startFolio() {
+
+
     const VERSION = '0.3.2';
     const INSTANCE = '__ruruFolioExtension';
 
@@ -1526,7 +1690,10 @@ actions = actionModule.createActions({
             });
 
         } catch (error) {
-            console.error('[Folio]', VERSION, error);
+            if (destroyed) return;
+
+console.error('[Folio]', VERSION, error);
+
 
             const list = document.querySelector(LIST);
 
@@ -1545,9 +1712,18 @@ actions = actionModule.createActions({
     }
 
     window[INSTANCE] = {
-        destroy,
-        version: VERSION
-    };
+    destroy,
+    version: VERSION,
 
-    void initialize();
+    get busy() {
+        return operationBusy ||
+            sortingBusy ||
+            Boolean(drag?.saving);
+    }
+};
+
+void initialize();
+
+    }
 })();
+
