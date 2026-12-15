@@ -1,3 +1,146 @@
+/* Folio 扩展设置 */
+
+#folio-extension-control {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    width: 100%;
+    min-height: 52px;
+    margin: 8px 0;
+    padding: 0 14px 0 16px;
+    box-sizing: border-box;
+    color: var(--SmartThemeBodyColor, inherit);
+    background: color-mix(
+        in srgb,
+        currentColor 5%,
+        transparent
+    );
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "SF Pro Text",
+        "PingFang SC",
+        sans-serif;
+    text-shadow: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#folio-extension-control .folio-setting-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    transition: opacity .18s ease;
+}
+
+#folio-extension-control .folio-setting-brand {
+    font-size: 19px;
+    font-weight: 650;
+    letter-spacing: -.5px;
+    line-height: 1.4;
+}
+
+#folio-extension-control .folio-setting-label {
+    font-size: 12px;
+    font-weight: 400;
+    letter-spacing: .4px;
+    opacity: .55;
+}
+
+#folio-extension-control.folio-master-off
+.folio-setting-title {
+    opacity: .55;
+}
+
+#folio-extension-control .folio-master-switch {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#folio-extension-control .folio-master-track {
+    position: relative;
+    display: block;
+    width: 32px;
+    height: 19px;
+    border-radius: 999px;
+    background-color: color-mix(
+        in srgb,
+        currentColor 14%,
+        transparent
+    );
+    transition: background-color .18s ease;
+}
+
+#folio-extension-control .folio-master-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background-color: currentColor;
+    opacity: .55;
+    transition:
+        transform .2s cubic-bezier(.22, 1, .36, 1),
+        background-color .18s ease,
+        opacity .18s ease;
+}
+
+#folio-extension-control
+.folio-master-switch[aria-checked="true"]
+.folio-master-track {
+    background-color: color-mix(
+        in srgb,
+        currentColor 68%,
+        transparent
+    );
+}
+
+#folio-extension-control
+.folio-master-switch[aria-checked="true"]
+.folio-master-thumb {
+    background-color: var(
+        --SmartThemeBlurTintColor,
+        Canvas
+    );
+    transform: translateX(13px);
+    opacity: 1;
+}
+
+#folio-extension-control
+.folio-master-switch:active {
+    opacity: .7;
+}
+
+#folio-extension-control
+.folio-master-switch:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 2px;
+}
+
+/* Folio 预设条目 */
+
+
 #folio-preset-root {
     --folio-soft: color-mix(
         in srgb,
