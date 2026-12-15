@@ -342,7 +342,7 @@ const selection = createSelection(options);
 
         const text = enabled
             ? `保留全部 ${group.children.length} 个条目`
-            : '解散后，开启的成员将重新参与生成';
+            : '解散后，开启的条目将重新参与生成';
 
         menu.appendChild(
             create(
@@ -391,17 +391,42 @@ const selection = createSelection(options);
 
 menuItem(
     menu,
-    '添加成员',
-    'fa-plus',
+    '新建组内条目',
+    'fa-square-plus',
     () => {
         closeMenu();
-        selection.open('add', group);
+
+        options.toolbar
+            .closest('#folio-preset-root')
+            ?.dispatchEvent(
+                new CustomEvent(
+                    'folio-library-group',
+                    {
+                        detail: {
+                            action: 'create',
+                            group
+                        }
+                    }
+                )
+            );
     }
 );
 
 menuItem(
     menu,
-    '管理成员',
+    '添加已有条目',
+    'fa-plus',
+    () => {
+        closeMenu();
+
+        selection.open('add', group);
+    }
+);
+
+
+menuItem(
+    menu,
+    '管理条目',
     'fa-list-check',
     () => {
         closeMenu();
