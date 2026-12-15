@@ -1175,6 +1175,78 @@ function updateExistingModel(next) {
         }
     }
 
+
+const inspectButton = create(
+    'button',
+    'folio-inspect-native',
+    '复制接口'
+);
+
+inspectButton.type = 'button';
+
+find('.folio-toolbar').appendChild(inspectButton);
+
+inspectButton.addEventListener('click', async () => {
+    const pm = manager();
+
+    if (!pm) {
+        setWarning('请先等待预设读取完成');
+        return;
+    }
+
+    const names = [
+        'getPromptCollection',
+        'isPromptDisabledForActiveCharacter',
+        'getPromptOrderForCharacter',
+        'getPromptOrderEntry',
+        'getPromptById'
+    ];
+
+    const text = names.map(name => {
+        const fn = pm[name];
+
+        if (typeof fn !== 'function') {
+            return name + ': unavailable';
+        }
+
+        return name + '\n' +
+            Function.prototype.toString.call(fn);
+    }).join('\n\n');
+
+    try {
+        await navigator.clipboard.writeText(text);
+
+        inspectButton.textContent = '已复制';
+
+        setTimeout(() => {
+            inspectButton.textContent = '复制接口';
+        }, 1800);
+
+    } catch {
+        let area = host.querySelector(
+            '.folio-inspect-output'
+        );
+
+        if (!area) {
+            area = create(
+                'textarea',
+                'folio-inspect-output'
+            );
+
+            area.readOnly = true;
+            area.style.width = '100%';
+            area.style.height = '250px';
+            area.style.fontSize = '16px';
+
+            warning.after(area);
+        }
+
+        area.value = text;
+        area.focus();
+        area.select();
+    }
+});
+
     viewButton.addEventListener('click', () => {
         if (!current) return;
 
