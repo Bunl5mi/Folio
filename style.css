@@ -377,13 +377,22 @@
 
 #folio-preset-root
 .folio-selection-dialog .folio-group-select {
+    appearance: none !important;
+    -webkit-appearance: none !important;
     width: 100%;
-    padding-right: 37px;
+    padding: 0 37px 0 13px;
+    background-image: none !important;
+    background-color: var(--selection-soft);
+    background-repeat: no-repeat !important;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
     font-size: 14px;
     font-weight: 500;
     cursor: pointer;
     text-overflow: ellipsis;
 }
+
 
 #folio-preset-root
 .folio-group-select-wrap > .fa-solid {
