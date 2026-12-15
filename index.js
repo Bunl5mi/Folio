@@ -1,780 +1,799 @@
 (() => {
     'use strict';
 
-    const VERSION = '0.1.0';
-    const PANEL_ID = 'folio-extension-panel';
-    const INSTANCE = '__folioExtensionDiagnostic';
+    const VERSION = '0.2.0';
+    const INSTANCE = '__ruruFolioExtension';
 
+    const LIST = '#completion_prompt_manager_list';
+    const PRESET = '#settings_preset_openai';
+
+    window.__folioExtensionDiagnostic?.destroy?.();
     window[INSTANCE]?.destroy?.();
 
     let destroyed = false;
-    let running = false;
+    let managerModule = null;
+    let groupModule = null;
+    let mainModule = null;
+
+    let current = null;
+    let nativeList = null;
     let observer = null;
-    let report = null;
+    let listObserver = null;
+    let timer = 0;
+    let revision = 0;
+    let preview = false;
+    let lastSignature = '';
 
-    const panel = document.createElement('section');
+    const subscriptions = [];
+    const folds = new Map();
 
-    panel.id = PANEL_ID;
+    const host = document.createElement('section');
 
-    panel.innerHTML = `
-        <details class="folio-ext-shell" open>
-            <summary class="folio-ext-heading">
-                <span class="folio-ext-brand">Folio</span>
-                <span class="folio-ext-version">
-                    ${VERSION}
+    host.id = 'folio-preset-root';
+
+    host.innerHTML = `
+        <div class="folio-toolbar">
+            <div class="folio-toolbar-title">
+                <strong>Folio</strong>
+                <span class="folio-summary">
+                    正在读取预设
                 </span>
-                <span class="folio-ext-arrow">⌄</span>
-            </summary>
-
-            <div class="folio-ext-body">
-                <div class="folio-ext-caption">
-                    预设管理 · 环境检测
-                </div>
-
-                <div class="folio-ext-status">
-                    正在初始化
-                </div>
-
-                <div class="folio-ext-results"></div>
-
-                <div class="folio-ext-actions">
-                    <button type="button"
-                        class="folio-ext-check">
-                        重新检测
-                    </button>
-
-                    <button type="button"
-                        class="folio-ext-copy">
-                        复制结果
-                    </button>
-                </div>
-
-                <textarea
-                    class="folio-ext-output"
-                    readonly
-                    hidden
-                    spellcheck="false"
-                ></textarea>
             </div>
-        </details>
+
+            <button type="button"
+                class="folio-fold-all"
+                hidden>
+                全部展开
+            </button>
+
+            <button type="button"
+                class="folio-view">
+                分组预览
+            </button>
+        </div>
+
+        <div class="folio-warning" hidden></div>
+
+        <div class="folio-preview" hidden>
+            <div class="folio-items"></div>
+        </div>
     `;
 
-    const find = selector =>
-        panel.querySelector(selector);
+    const find = selector => host.querySelector(selector);
 
-    const status = find('.folio-ext-status');
-    const results = find('.folio-ext-results');
-    const checkButton = find('.folio-ext-check');
-    const copyButton = find('.folio-ext-copy');
-    const output = find('.folio-ext-output');
+    const summary = find('.folio-summary');
+    const viewButton = find('.folio-view');
+    const foldButton = find('.folio-fold-all');
+    const warning = find('.folio-warning');
+    const previewArea = find('.folio-preview');
+    const itemsArea = find('.folio-items');
 
-    function mount() {
-        if (destroyed || panel.isConnected) return;
+    function create(tag, cls, text) {
+        const node = document.createElement(tag);
 
-        const target =
-            document.querySelector('#extensions_settings2') ||
-            document.querySelector('#extensions_settings');
+        if (cls) node.className = cls;
 
-        if (target) {
-            target.appendChild(panel);
+        if (text !== undefined) {
+            node.textContent = text;
         }
+
+        return node;
     }
 
-    function getContext() {
-        try {
-            return window.SillyTavern?.getContext?.() || null;
-        } catch {
-            return null;
-        }
+    function manager() {
+        return managerModule?.promptManager || null;
     }
 
-    function hasMethod(object, name) {
-        try {
-            return typeof object?.[name] === 'function';
-        } catch {
-            return false;
-        }
+    function presetName() {
+        const select = document.querySelector(PRESET);
+
+        return String(
+            select?.selectedOptions?.[0]
+                ?.textContent?.trim() ||
+            manager()?.serviceSettings
+                ?.preset_settings_openai ||
+            select?.value ||
+            ''
+        );
     }
 
-    function storageExists(key) {
-        try {
-            return localStorage.getItem(key) !== null;
-        } catch {
-            return null;
-        }
+    function nativeRows(list = nativeList) {
+        if (!list) return [];
+
+        return [...list.children].filter(row =>
+            row.classList.contains(
+                'completion_prompt_manager_prompt'
+            ) &&
+            !row.classList.contains(
+                'ui-sortable-placeholder'
+            )
+        );
     }
 
-    function nativeRows() {
-        return document.querySelectorAll(
-            '#completion_prompt_manager_list > ' +
-            'li.completion_prompt_manager_prompt'
+    function rowId(row) {
+        return String(
+            row.getAttribute('data-pm-identifier') || ''
+        );
+    }
+
+    function setWarning(text = '') {
+        warning.hidden = !text;
+        warning.textContent = text;
+    }
+
+    function restoreNative() {
+        nativeList?.classList.remove(
+            'folio-native-hidden'
+        );
+
+        previewArea.hidden = true;
+        foldButton.hidden = true;
+        viewButton.textContent = '分组预览';
+    }
+
+    function showPreview() {
+        if (!current || !nativeList?.isConnected) {
+            restoreNative();
+            return;
+        }
+
+        nativeList.classList.add(
+            'folio-native-hidden'
+        );
+
+        previewArea.hidden = false;
+        foldButton.hidden = !current.groups.length;
+        viewButton.textContent = '原生条目';
+
+        const disabled = current.groups.filter(
+            group => !group.enabled
         ).length;
-    }
 
-    function addRow(label, value, state = '') {
-        const row = document.createElement('div');
-        const name = document.createElement('span');
-        const result = document.createElement('span');
-
-        row.className = 'folio-ext-row';
-        name.className = 'folio-ext-label';
-        result.className = 'folio-ext-value';
-
-        if (state) {
-            result.dataset.state = state;
-        }
-
-        name.textContent = label;
-        result.textContent = String(value);
-
-        row.append(name, result);
-        results.appendChild(row);
-    }
-
-    function addBoolean(label, value) {
-        addRow(
-            label,
-            value ? '可用' : '未找到',
-            value ? 'ok' : 'missing'
+        setWarning(
+            disabled
+                ? `预览模式 · ${disabled} 个分组原设为关闭，当前未接管生成。`
+                : '预览模式 · 编辑、开关与排序请切回原生条目。'
         );
     }
 
-    function addStorage(label, value) {
-        addRow(
-            label,
-            value === true
-                ? '已找到'
-                : value === false
-                    ? '未找到'
-                    : '无法读取',
-            value === true ? 'ok' : 'missing'
+    function foldKey(group) {
+        return JSON.stringify([
+            current.preset,
+            group.id
+        ]);
+    }
+
+    function isFolded(group) {
+        return folds.get(foldKey(group)) ??
+            group.collapsed;
+    }
+
+    function refreshFoldButton() {
+        if (!current) return;
+
+        const all = current.groups.every(
+            group => isFolded(group)
         );
+
+        foldButton.textContent =
+            all ? '全部展开' : '全部收起';
     }
 
-    async function loadOpenAI() {
-        try {
-            const module = await import(
-                '../../../openai.js'
+    function promptRow(prompt, member = false) {
+        const row = create(
+            'div',
+            'folio-prompt' +
+            (member ? ' folio-member' : '') +
+            (!prompt.enabled ? ' folio-disabled' : '')
+        );
+
+        row.dataset.promptId = prompt.id;
+
+        const status = create(
+            'span',
+            'folio-prompt-status'
+        );
+
+        status.setAttribute(
+            'aria-label',
+            prompt.enabled ? '条目开启' : '条目关闭'
+        );
+
+        status.title =
+            prompt.enabled ? '条目开启' : '条目关闭';
+
+        const name = create(
+            'span',
+            'folio-prompt-name',
+            prompt.name
+        );
+
+        const tokens = create(
+            'span',
+            'folio-tokens',
+            prompt.tokens
+        );
+
+        row.append(status, name, tokens);
+
+        return row;
+    }
+
+    function groupRow(group) {
+        const wrapper = create(
+            'section',
+            'folio-group'
+        );
+
+        wrapper.dataset.groupId = group.id;
+
+        wrapper.classList.toggle(
+            'folio-group-disabled',
+            !group.enabled
+        );
+
+        const header = create(
+            'button',
+            'folio-group-heading'
+        );
+
+        header.type = 'button';
+
+        const arrow = create(
+            'span',
+            'folio-chevron'
+        );
+
+        arrow.innerHTML = `
+            <svg viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true">
+                <path d="m9 5 7 7-7 7"/>
+            </svg>
+        `;
+
+        const name = create(
+            'span',
+            'folio-group-name',
+            group.name
+        );
+
+        const enabledCount = group.children.filter(
+            prompt => prompt.enabled
+        ).length;
+
+        const count = create(
+            'span',
+            'folio-group-count',
+            `${enabledCount}/${group.children.length}`
+        );
+
+        header.append(arrow, name, count);
+
+        if (!group.enabled) {
+            header.appendChild(
+                create(
+                    'span',
+                    'folio-off-label',
+                    '原设关闭'
+                )
+            );
+        }
+
+        const body = create(
+            'div',
+            'folio-group-body'
+        );
+
+        function applyFold() {
+            const collapsed = isFolded(group);
+
+            header.setAttribute(
+                'aria-expanded',
+                String(!collapsed)
             );
 
-            return {
-                module,
-                loaded: true,
-                error: null
-            };
-        } catch (error) {
-            return {
-                module: null,
-                loaded: false,
-                error: error?.name || 'ImportError'
-            };
-        }
-    }
-
-        async function loadMain() {
-        try {
-            const module = await import(
-                '../../../../script.js'
+            wrapper.classList.toggle(
+                'folio-open',
+                !collapsed
             );
 
-            return {
-                module,
-                loaded: true,
-                error: null
-            };
-        } catch (error) {
-            return {
-                module: null,
-                loaded: false,
-                error: error?.name || 'ImportError'
-            };
-        }
-    }
+            if (!collapsed && !body.childElementCount) {
+                const fragment =
+                    document.createDocumentFragment();
 
-    async function loadPromptManagerModule() {
-        try {
-            const module = await import(
-                '../../../PromptManager.js'
-            );
+                for (const prompt of group.children) {
+                    fragment.appendChild(
+                        promptRow(prompt, true)
+                    );
+                }
 
-            return {
-                module,
-                loaded: true,
-                error: null
-            };
-        } catch (error) {
-            return {
-                module: null,
-                loaded: false,
-                error: error?.name || 'ImportError'
-            };
-        }
-    }
-
-    function inspectManager(manager) {
-        if (!manager) return null;
-
-        const names = [
-            'getPromptCollection',
-            'isPromptDisabledForActiveCharacter',
-            'getPromptOrderForCharacter',
-            'getPromptOrderEntry',
-            'getPromptById',
-            'addPromptOrderForCharacter',
-            'removePromptOrderForCharacter',
-            'handleEdit',
-            'handleInspect',
-            'handleDetach',
-            'handleToggle',
-            'handleTogglePrompt',
-            'handleSave',
-            'saveServiceSettings',
-            'render',
-            'renderDebounced',
-            'renderPromptManager',
-            'renderPromptManagerListItems',
-            'makeDraggable',
-            'isPromptEditAllowed',
-            'isPromptToggleAllowed',
-            'isPromptInspectionAllowed',
-            'isPromptDeletionAllowed'
-        ];
-
-        const methods = {};
-
-        for (const name of names) {
-            methods[name] = hasMethod(manager, name);
-        }
-
-        let promptCount = null;
-        let orderCount = null;
-
-        try {
-            const prompts = manager.serviceSettings?.prompts;
-
-            if (Array.isArray(prompts)) {
-                promptCount = prompts.length;
+                body.appendChild(fragment);
             }
-        } catch {}
+
+            body.hidden = collapsed;
+        }
+
+        header.addEventListener('click', () => {
+            if (!current ||
+                current.preset !== presetName()) {
+                scheduleSync(0);
+                return;
+            }
+
+            folds.set(
+                foldKey(group),
+                !isFolded(group)
+            );
+
+            applyFold();
+            refreshFoldButton();
+        });
+
+        wrapper.append(header, body);
+
+        applyFold();
+
+        return wrapper;
+    }
+
+    function render() {
+        if (!current) return;
+
+        const fragment =
+            document.createDocumentFragment();
+
+        for (const item of current.items) {
+            fragment.appendChild(
+                item.type === 'group'
+                    ? groupRow(item.group)
+                    : promptRow(item.prompt)
+            );
+        }
+
+        itemsArea.replaceChildren(fragment);
+
+        summary.textContent =
+            `${current.promptCount} 条 · ` +
+            `${current.groups.length} 组 · ` +
+            `${current.independentCount} 独立`;
+
+        refreshFoldButton();
+
+        if (preview) {
+            showPreview();
+        } else {
+            restoreNative();
+            setWarning('');
+        }
+    }
+
+    function readModel() {
+        const pm = manager();
+
+        if (!pm?.serviceSettings ||
+            pm.activeCharacter == null) {
+            throw new Error('正在等待原生管理器');
+        }
+
+        const preset = presetName();
+
+        if (!preset) {
+            throw new Error('正在识别当前预设');
+        }
+
+        const order = pm.getPromptOrderForCharacter(
+            pm.activeCharacter
+        );
+
+        const rows = nativeRows();
+
+        if (!Array.isArray(order) ||
+            !order.length ||
+            !rows.length) {
+            throw new Error('正在等待原生条目');
+        }
+
+        const ids = order.map(item =>
+            String(item?.identifier || '')
+        );
+
+        if (
+            ids.length !== rows.length ||
+            ids.some((id, index) =>
+                !id || id !== rowId(rows[index])
+            ) ||
+            new Set(ids).size !== ids.length
+        ) {
+            throw new Error('正在同步预设条目顺序');
+        }
+
+        const counts =
+            pm.tokenHandler?.getCounts?.() || {};
+
+        const prompts = order.map((entry, index) => {
+            const id = ids[index];
+
+            const source = pm.getPromptById(id);
+
+            if (!source) {
+                throw new Error('正在等待条目数据');
+            }
+
+            const nativeToken = rows[index]
+                .querySelector(
+                    '.prompt_manager_prompt_tokens'
+                )
+                ?.textContent?.trim();
+
+            return {
+                id,
+                name: String(
+                    source.name || '未命名条目'
+                ),
+                enabled: entry.enabled !== false,
+                tokens: counts[id] != null
+                    ? String(counts[id])
+                    : nativeToken || '-'
+            };
+        });
+
+        return groupModule.buildModel(
+            pm.serviceSettings,
+            prompts,
+            preset
+        );
+    }
+
+    function sync(ticket, attempt = 0) {
+        if (destroyed || ticket !== revision) return;
+
+        if (!nativeList?.isConnected) {
+            restoreNative();
+            return;
+        }
 
         try {
+            const model = readModel();
+
             if (
-                manager.activeCharacter != null &&
-                methods.getPromptOrderForCharacter
+                ticket !== revision ||
+                model.preset !== presetName()
+            ) return;
+
+            const signature = JSON.stringify(model);
+
+            if (
+                !current ||
+                signature !== lastSignature
             ) {
-                const order =
-                    manager.getPromptOrderForCharacter(
-                        manager.activeCharacter
+                current = model;
+                lastSignature = signature;
+
+                render();
+
+            } else if (preview) {
+                showPreview();
+
+            } else {
+                setWarning('');
+            }
+
+            viewButton.disabled = false;
+
+        } catch (error) {
+            if (attempt < 5) {
+                timer = window.setTimeout(
+                    () => sync(ticket, attempt + 1),
+                    [80, 160, 320, 600, 1000][attempt]
+                );
+
+                return;
+            }
+
+            current = null;
+            lastSignature = '';
+
+            restoreNative();
+
+            viewButton.disabled = true;
+
+            summary.textContent = '等待同步';
+
+            setWarning(
+                error.message + '，暂时使用原生列表。'
+            );
+        }
+    }
+
+    function scheduleSync(delay = 80) {
+        if (destroyed) return;
+
+        const ticket = ++revision;
+
+        window.clearTimeout(timer);
+
+        timer = window.setTimeout(
+            () => sync(ticket),
+            delay
+        );
+    }
+
+    function resetPreset() {
+        if (destroyed) return;
+
+        current = null;
+        lastSignature = '';
+
+        restoreNative();
+
+        itemsArea.replaceChildren();
+
+        viewButton.disabled = true;
+
+        summary.textContent = '正在同步预设';
+
+        setWarning('');
+
+        scheduleSync(120);
+    }
+
+    function watchList(list) {
+        listObserver?.disconnect();
+
+        listObserver = new MutationObserver(records => {
+            if (destroyed) return;
+
+            for (const record of records) {
+                if (
+                    record.type === 'childList' &&
+                    record.target === list
+                ) {
+                    scheduleSync(90);
+                    return;
+                }
+
+                if (
+                    record.type === 'attributes' &&
+                    record.target.parentElement === list &&
+                    record.target.classList.contains(
+                        'completion_prompt_manager_prompt'
+                    )
+                ) {
+                    const before = String(
+                        record.oldValue || ''
+                    ).split(/\s+/).includes(
+                        'completion_prompt_manager_prompt_disabled'
                     );
 
-                if (Array.isArray(order)) {
-                    orderCount = order.length;
+                    const after =
+                        record.target.classList.contains(
+                            'completion_prompt_manager_prompt_disabled'
+                        );
+
+                    if (before !== after) {
+                        scheduleSync(60);
+                        return;
+                    }
                 }
             }
-        } catch {}
+        });
 
-        return {
-            methods,
-            promptCount,
-            orderCount,
-            hasServiceSettings:
-                Boolean(manager.serviceSettings),
-            hasActiveCharacter:
-                manager.activeCharacter != null,
-            hasListElement:
-                Boolean(manager.listElement),
-            hasTokenHandler:
-                Boolean(manager.tokenHandler),
-            hasTokenCounts:
-                hasMethod(manager.tokenHandler, 'getCounts')
-        };
+        listObserver.observe(list, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['class'],
+            attributeOldValue: true
+        });
     }
 
-    function inspectGroups(settings) {
-        const extensions = settings?.extensions || {};
+    function mount() {
+        if (destroyed) return;
 
-        const source =
-            extensions.baibaiToolkit?.presetPromptGroups ||
-            extensions.presetPromptGroups ||
-            settings?.baibaiToolkit?.presetPromptGroups;
+        const list = document.querySelector(LIST);
 
-        const groups = Array.isArray(source?.groups)
-            ? source.groups
-            : [];
+        if (list === nativeList) {
+            if (list && !host.isConnected) {
+                list.before(host);
+            }
 
-        const assignments =
-            source?.prompts &&
-            typeof source.prompts === 'object'
-                ? source.prompts
-                : {};
+            return;
+        }
 
-        return {
-            hasBaibaiToolkit:
-                Boolean(extensions.baibaiToolkit),
+        nativeList?.classList.remove(
+            'folio-native-hidden'
+        );
 
-            hasEntryGrouping:
-                Boolean(extensions.entryGrouping),
+        listObserver?.disconnect();
 
-            hasPresetPromptGroups:
-                Boolean(source),
+        nativeList = list;
 
-            originalGroupCount:
-                groups.length,
+        current = null;
+        lastSignature = '';
 
-            originalDisabledGroups:
-                groups.filter(
-                    group => group?.enabled === false
-                ).length,
+        restoreNative();
 
-            originalCollapsedGroups:
-                groups.filter(
-                    group => group?.collapsed === true
-                ).length,
+        if (!list) {
+            host.remove();
+            return;
+        }
 
-            assignedPromptCount:
-                Object.keys(assignments).length
-        };
+        list.before(host);
+
+        watchList(list);
+
+        scheduleSync(50);
     }
 
-    function inspectEvents(context, main) {
+    function onPresetChange(event) {
+        if (event.target?.matches?.(PRESET)) {
+            resetPreset();
+        }
+    }
+
+    function subscribeEvents() {
+        const context =
+            window.SillyTavern?.getContext?.();
+
         const source =
             context?.eventSource ||
-            main?.eventSource;
+            mainModule?.eventSource;
 
         const types =
             context?.eventTypes ||
             context?.event_types ||
-            main?.event_types ||
+            mainModule?.event_types ||
             {};
 
-        const relevantEvents = Object.keys(types)
-            .filter(name =>
-                /PRESET|PROMPT|COMPLETION|GENERATION|APP_READY/
-                    .test(name)
-            )
-            .sort();
+        if (typeof source?.on !== 'function') return;
 
-        return {
-            available: Boolean(source),
-            on: hasMethod(source, 'on'),
-            off: hasMethod(source, 'off'),
-            once: hasMethod(source, 'once'),
-            types: relevantEvents
-        };
+        const registered = new Set();
+
+        for (const key of [
+            'OAI_PRESET_CHANGED_BEFORE',
+            'OAI_PRESET_CHANGED_AFTER',
+            'PRESET_CHANGED',
+            'PRESET_RENAMED',
+            'APP_READY'
+        ]) {
+            const event = types[key];
+
+            if (!event || registered.has(event)) continue;
+
+            registered.add(event);
+
+            const handler = () => {
+                if (destroyed) return;
+
+                if (key === 'OAI_PRESET_CHANGED_BEFORE') {
+                    resetPreset();
+                } else {
+                    mount();
+                    scheduleSync(60);
+                }
+            };
+
+            source.on(event, handler);
+
+            subscriptions.push({
+                source,
+                event,
+                handler
+            });
+        }
     }
 
-    function inspectStorage() {
-        return {
-            archive: storageExists(
-                'ruru_prompt_archive_v1'
-            ),
+    viewButton.addEventListener('click', () => {
+        if (!current) return;
 
-            personalGroups: storageExists(
-                'ruru_folio_personal_v2'
-            ),
+        if (current.preset !== presetName()) {
+            resetPreset();
+            return;
+        }
 
-            preferences: storageExists(
-                'ruru_folio_preferences_v2'
-            )
-        };
+        preview = !preview;
+
+        if (preview) {
+            showPreview();
+        } else {
+            restoreNative();
+            setWarning('');
+        }
+    });
+
+    foldButton.addEventListener('click', () => {
+        if (!current) return;
+
+        const next = !current.groups.every(
+            group => isFolded(group)
+        );
+
+        for (const group of current.groups) {
+            folds.set(foldKey(group), next);
+        }
+
+        render();
+    });
+
+    function destroy() {
+        destroyed = true;
+        revision++;
+
+        window.clearTimeout(timer);
+
+        observer?.disconnect();
+        listObserver?.disconnect();
+
+        document.removeEventListener(
+            'change',
+            onPresetChange,
+            true
+        );
+
+        for (const { source, event, handler }
+            of subscriptions) {
+            try {
+                if (typeof source.off === 'function') {
+                    source.off(event, handler);
+                } else if (
+                    typeof source.removeListener === 'function'
+                ) {
+                    source.removeListener(event, handler);
+                }
+            } catch {}
+        }
+
+        subscriptions.length = 0;
+
+        restoreNative();
+
+        host.remove();
+
+        if (window[INSTANCE]?.destroy === destroy) {
+            delete window[INSTANCE];
+        }
     }
 
-    function addSection(text) {
-        const section = document.createElement('div');
-
-        section.className = 'folio-ext-section';
-        section.textContent = text;
-
-        results.appendChild(section);
-    }
-
-    function renderReport(data) {
-        results.replaceChildren();
-
-        addSection('扩展环境');
-
-        addRow(
-            '扩展运行状态',
-            '正常',
-            'ok'
-        );
-
-        addBoolean(
-            '酒馆上下文',
-            data.contextAvailable
-        );
-
-        addBoolean(
-            'OpenAI 模块',
-            data.modules.openai.loaded
-        );
-
-        addBoolean(
-            '酒馆主模块',
-            data.modules.main.loaded
-        );
-
-        addBoolean(
-            'PromptManager 模块',
-            data.modules.promptManager.loaded
-        );
-
-        addSection('原生管理器');
-
-        addBoolean(
-            '管理器实例',
-            Boolean(data.manager)
-        );
-
-        addBoolean(
-            '原生条目读取',
-            Boolean(
-                data.manager?.methods
-                    ?.getPromptById
-            )
-        );
-
-        addBoolean(
-            '条目排序接口',
-            Boolean(
-                data.manager?.methods
-                    ?.getPromptOrderForCharacter
-            )
-        );
-
-        addBoolean(
-            '原生编辑接口',
-            Boolean(
-                data.manager?.methods
-                    ?.handleEdit
-            )
-        );
-
-        addBoolean(
-            '原生刷新接口',
-            Boolean(
-                data.manager?.methods
-                    ?.render
-            )
-        );
-
-        addBoolean(
-            '原生保存接口',
-            Boolean(
-                data.manager?.methods
-                    ?.saveServiceSettings
-            )
-        );
-
-        addSection('分组生成接口');
-
-        addBoolean(
-            '提示词收集接口',
-            Boolean(
-                data.manager?.methods
-                    ?.getPromptCollection
-            )
-        );
-
-        addBoolean(
-            '条目启用判断',
-            Boolean(
-                data.manager?.methods
-                    ?.isPromptDisabledForActiveCharacter
-            )
-        );
-
-        addBoolean(
-            'Token 统计接口',
-            Boolean(
-                data.manager?.hasTokenCounts
-            )
-        );
-
-        addBoolean(
-            '事件监听接口',
-            data.events.on
-        );
-
-        addSection('预设数据');
-
-        addRow(
-            '页面原生条目',
-            data.page.nativeRows
-        );
-
-        addRow(
-            '原生提示词数量',
-            data.native.promptCount ?? '未读取'
-        );
-
-        addRow(
-            '管理器排列数量',
-            data.manager?.orderCount ?? '未读取'
-        );
-
-        addBoolean(
-            '柏宝箱分组字段',
-            data.groups.hasPresetPromptGroups
-        );
-
-        addBoolean(
-            '其他分组字段',
-            data.groups.hasEntryGrouping
-        );
-
-        addRow(
-            '原作者分组数量',
-            data.groups.originalGroupCount
-        );
-
-        addRow(
-            '原作者关闭分组',
-            data.groups.originalDisabledGroups
-        );
-
-        addRow(
-            '原作者折叠分组',
-            data.groups.originalCollapsedGroups
-        );
-
-        addRow(
-            '已分组条目数量',
-            data.groups.assignedPromptCount
-        );
-
-        addSection('旧版数据兼容');
-
-        addStorage(
-            '条目收藏库',
-            data.storage.archive
-        );
-
-        addStorage(
-            '个人分组记录',
-            data.storage.personalGroups
-        );
-
-        addStorage(
-            '界面偏好设置',
-            data.storage.preferences
-        );
-
-        addSection('手机交互');
-
-        addBoolean(
-            '原生排序组件',
-            data.page.sortable
-        );
-
-        addBoolean(
-            '触摸拖动接口',
-            data.page.pointerEvents
-        );
-
-        addBoolean(
-            '触摸捕获接口',
-            data.page.pointerCapture
-        );
-    }
-
-    async function runDiagnostic() {
-        if (destroyed || running) return;
-
-        running = true;
-
-        checkButton.disabled = true;
-        copyButton.disabled = true;
-
-        output.hidden = true;
-        output.value = '';
-
-        status.textContent = '正在检测扩展环境…';
-
+    async function initialize() {
         try {
-            const [
-                openai,
-                main,
-                promptModule
-            ] = await Promise.all([
-                loadOpenAI(),
-                loadMain(),
-                loadPromptManagerModule()
+            const modules = await Promise.all([
+                import('../../../openai.js'),
+                import('../../../../script.js'),
+                import('./groups.js?v=0.2.0')
             ]);
 
             if (destroyed) return;
 
-            const context = getContext();
+            managerModule = modules[0];
+            mainModule = modules[1];
+            groupModule = modules[2];
 
-            const manager =
-                openai.module?.promptManager ||
-                context?.promptManager ||
-                null;
+            viewButton.disabled = true;
 
-            const settings =
-                manager?.serviceSettings ||
-                context?.chatCompletionSettings ||
-                openai.module?.oai_settings ||
-                null;
-
-            const managerInfo = inspectManager(manager);
-
-            const events = inspectEvents(
-                context,
-                main.module
+            document.addEventListener(
+                'change',
+                onPresetChange,
+                true
             );
 
-            report = {
-                version: VERSION,
+            subscribeEvents();
 
-                contextAvailable:
-                    Boolean(context),
+            mount();
 
-                modules: {
-                    openai: {
-                        loaded: openai.loaded,
-                        error: openai.error,
-                        hasPromptManagerExport:
-                            Boolean(
-                                openai.module &&
-                                'promptManager' in openai.module
-                            )
-                    },
-
-                    main: {
-                        loaded: main.loaded,
-                        error: main.error
-                    },
-
-                    promptManager: {
-                        loaded: promptModule.loaded,
-                        error: promptModule.error,
-                        hasManagerClass:
-                            typeof promptModule.module
-                                ?.PromptManager === 'function'
-                    }
-                },
-
-                manager: managerInfo,
-
-                native: {
-                    available: Boolean(settings),
-
-                    promptCount:
-                        Array.isArray(settings?.prompts)
-                            ? settings.prompts.length
-                            : null,
-
-                    hasPromptOrder:
-                        Array.isArray(
-                            settings?.prompt_order
-                        )
-                },
-
-                groups: inspectGroups(settings),
-
-                storage: inspectStorage(),
-
-                events,
-
-                page: {
-                    nativeRows: nativeRows(),
-
-                    jquery:
-                        Boolean(window.jQuery),
-
-                    sortable:
-                        typeof window.jQuery?.fn
-                            ?.sortable === 'function',
-
-                    pointerEvents:
-                        typeof window.PointerEvent
-                            === 'function',
-
-                    pointerCapture:
-                        typeof Element.prototype
-                            .setPointerCapture === 'function'
-                }
-            };
-
-            renderReport(report);
-
-            status.textContent = managerInfo
-                ? '检测完成 · 已找到原生管理器'
-                : '检测完成 · 管理器尚未找到';
-
-            copyButton.disabled = false;
-
-        } catch (error) {
-            report = {
-                version: VERSION,
-                error: error?.name || 'DiagnosticError'
-            };
-
-            status.textContent = '检测未完成，请复制结果';
-
-            copyButton.disabled = false;
-
-        } finally {
-            running = false;
-            checkButton.disabled = false;
-        }
-    }
-
-    async function copyReport() {
-        if (!report) return;
-
-        const text = JSON.stringify(
-            report,
-            null,
-            2
-        );
-
-        try {
-            await navigator.clipboard.writeText(text);
-
-            status.textContent = '检测结果已复制';
-
-        } catch {
-            output.value = text;
-            output.hidden = false;
-
-            output.focus({
-                preventScroll: true
-            });
-
-            output.select();
-
-            status.textContent = '请长按下方文字复制';
-        }
-    }
-
-    checkButton.addEventListener(
-        'click',
-        runDiagnostic
-    );
-
-    copyButton.addEventListener(
-        'click',
-        copyReport
-    );
-
-    copyButton.disabled = true;
-
-    let initialTimer = 0;
-
-    function initialize() {
-        if (destroyed) return;
-
-        mount();
-
-        if (!panel.isConnected && document.body) {
             observer = new MutationObserver(() => {
-                mount();
+                if (destroyed) return;
 
-                if (panel.isConnected) {
-                    observer?.disconnect();
-                    observer = null;
+                if (
+                    !nativeList?.isConnected ||
+                    !host.isConnected ||
+                    document.querySelector(LIST) !== nativeList
+                ) {
+                    mount();
                 }
             });
 
@@ -782,53 +801,30 @@
                 childList: true,
                 subtree: true
             });
-        }
 
-        initialTimer = window.setTimeout(() => {
-            void runDiagnostic();
-        }, 1500);
-    }
+        } catch (error) {
+            console.error('[Folio]', VERSION, error);
 
-    function destroy() {
-        destroyed = true;
+            const list = document.querySelector(LIST);
 
-        observer?.disconnect();
+            if (list) {
+                list.before(host);
 
-        window.clearTimeout(initialTimer);
+                viewButton.disabled = true;
 
-        document.removeEventListener(
-            'DOMContentLoaded',
-            initialize
-        );
+                summary.textContent = '加载失败';
 
-        checkButton.removeEventListener(
-            'click',
-            runDiagnostic
-        );
-
-        copyButton.removeEventListener(
-            'click',
-            copyReport
-        );
-
-        panel.remove();
-
-        if (window[INSTANCE]?.destroy === destroy) {
-            delete window[INSTANCE];
+                setWarning(
+                    'Folio 模块未能加载，已保留原生列表。'
+                );
+            }
         }
     }
 
     window[INSTANCE] = {
-        destroy
+        destroy,
+        version: VERSION
     };
 
-    if (document.readyState === 'loading') {
-        document.addEventListener(
-            'DOMContentLoaded',
-            initialize,
-            { once: true }
-        );
-    } else {
-        initialize();
-    }
+    void initialize();
 })();
