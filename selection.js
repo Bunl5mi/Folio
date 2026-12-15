@@ -12,6 +12,14 @@ function create(tag, cls, text) {
     return node;
 }
 
+function button(cls, text) {
+    const node = create('button', cls, text);
+
+    node.type = 'button';
+
+    return node;
+}
+
 function icon(name) {
     const node = create(
         'span',
@@ -21,14 +29,6 @@ function icon(name) {
     node.setAttribute('aria-hidden', 'true');
 
     return node;
-}
-
-function makeButton(cls, text) {
-    const button = create('button', cls, text);
-
-    button.type = 'button';
-
-    return button;
 }
 
 function readStorage() {
@@ -41,7 +41,7 @@ function readStorage() {
         typeof data !== 'object' ||
         Array.isArray(data)
     ) {
-        throw new Error('个人分组数据异常');
+        throw new Error('个人分组记录异常');
     }
 
     return { raw, data };
@@ -51,16 +51,71 @@ function presetKey(name) {
     return 'preset:' + encodeURIComponent(name);
 }
 
-function makeGroupId() {
+function newId() {
     if (typeof crypto.randomUUID === 'function') {
         return 'personal:' + crypto.randomUUID();
     }
 
-    const bytes = new Uint32Array(4);
+    const values = new Uint32Array(4);
 
-    crypto.getRandomValues(bytes);
+    crypto.getRandomValues(values);
 
-    return 'personal:' + [...bytes].join('-');
+    return 'personal:' + [...values].join('-');
+}
+
+function getEntries(model) {
+    const result = [];
+
+    for (const item of model.items) {
+        if (item.type === 'prompt') {
+            result.push({
+                prompt: item.prompt,
+                owner: null
+            });
+
+            continue;
+        }
+
+        for (const prompt of item.group.children) {
+            result.push({
+                prompt,
+                owner: item.group
+            });
+        }
+    }
+
+    return result;
+}
+
+function rememberOuter(toolbar) {
+    const positions = [];
+
+    let node = toolbar.parentElement;
+
+    while (node) {
+        if (
+            node !== document.body &&
+            node !== document.documentElement &&
+            node.scrollHeight > node.clientHeight
+        ) {
+            positions.push({
+                node,
+                top: node.scrollTop
+            });
+        }
+
+        node = node.parentElement;
+    }
+
+    return positions;
+}
+
+function restoreOuter(positions) {
+    for (const item of positions || []) {
+        if (item.node.isConnected) {
+            item.node.scrollTop = item.top;
+        }
+    }
 }
 
 export function createSelection(options) {
@@ -75,56 +130,10 @@ export function createSelection(options) {
     } = options;
 
     let active = null;
-let disposed = false;
-let scrollMemory = null;
-let selectionMemory = null;
+    let disposed = false;
+    let revision = 0;
 
-
-function rememberScroll() {
-    const positions = [];
-
-    let node = toolbar.parentElement;
-
-    while (node) {
-        if (
-            node.scrollHeight > node.clientHeight &&
-            node !== document.body &&
-            node !== document.documentElement
-        ) {
-            positions.push({
-                node,
-                top: node.scrollTop
-            });
-        }
-
-        node = node.parentElement;
-    }
-
-    return positions;
-}
-
-function restoreScroll(positions) {
-    if (!positions) return;
-
-    const apply = () => {
-        for (const item of positions) {
-            if (item.node.isConnected) {
-                item.node.scrollTop = item.top;
-            }
-        }
-    };
-
-    apply();
-
-    requestAnimationFrame(() => {
-        requestAnimationFrame(apply);
-    });
-}
-
-
-    const plus = makeButton(
-        'folio-create-group'
-    );
+    const plus = button('folio-create-group');
 
     plus.title = '新建分组';
 
@@ -145,34 +154,37 @@ function restoreScroll(positions) {
         toolbar.appendChild(plus);
     }
 
-    function close(restore = true) {
-    if (!active) return;
+    function close() {
+        if (!active) return;
 
-    const current = active;
+        const previous = active;
 
-    active = null;
+        active = null;
+        revision++;
 
-    current.dialog.remove();
+        previous.dialog.remove();
 
-    if (
-        restore &&
-        getPreset() === current.preset
-    ) {
-        restoreScroll(scrollMemory);
+        if (getPreset() === previous.preset) {
+            restoreOuter(previous.outer);
+
+            const ticket = revision;
+
+            requestAnimationFrame(() => {
+                if (
+                    ticket === revision &&
+                    !active &&
+                    getPreset() === previous.preset
+                ) {
+                    restoreOuter(previous.outer);
+                }
+            });
+        }
     }
-
-    if (restore) {
-    scrollMemory = null;
-    selectionMemory = null;
-}
-
-}
-
 
     function open(mode = 'create', group = null) {
         if (disposed || isBusy()) return;
 
-        const model = getModel();
+        let model = getModel();
 
         if (
             !model ||
@@ -190,13 +202,14 @@ function restoreScroll(positions) {
             return;
         }
 
-        close(false);
+        const host = toolbar.closest(
+            '#folio-preset-root'
+        );
 
-if (!scrollMemory) {
-    scrollMemory = rememberScroll();
-}
-
-const preset = model.preset;
+        if (!host) {
+            notify('预设页面尚未加载');
+            return;
+        }
 
         let snapshot;
 
@@ -207,261 +220,581 @@ const preset = model.preset;
             return;
         }
 
-        const all = [];
+        close();
 
-        for (const item of model.items) {
-            if (item.type === 'prompt') {
-                all.push({
-                    prompt: item.prompt,
-                    owner: null
-                });
+        const preset = model.preset;
+        const outer = rememberOuter(toolbar);
 
-                continue;
-            }
-
-            for (const prompt of item.group.children) {
-                all.push({
-                    prompt,
-                    owner: item.group
-                });
-            }
-        }
-
-        const entries = mode === 'add'
-            ? all.filter(item => item.owner !== group)
-            : all;
-
-        if (!entries.length) {
-            notify('暂时没有可选择的条目');
-            return;
-        }
-
-        const selected = new Set();
-
-        if (mode === 'manage') {
-            for (const prompt of group.children) {
-                selected.add(prompt.id);
-            }
-        }
-
-        const titles = {
-            create: '新建分组',
-            add: '添加成员',
-            manage: '管理成员'
-        };
-
-        const saveLabels = {
-            create: '创建分组',
-            add: '添加到分组',
-            manage: '保存修改'
-        };
-
+        let currentGroupId = group?.id || null;
+        let entries = getEntries(model);
+        let visible = [];
+        let filter = 'all';
         let rangeMode = false;
         let anchor = null;
-        let visible = entries;
         let saving = false;
+        let page = 'members';
+        let destination = null;
+        let positionTicket = 0;
+
+        const selected = new Set();
+        const rows = new Map();
+        const positions = new Map();
 
         const dialog = create(
-    'div',
-    'folio-selection-dialog'
-);
-
-dialog.setAttribute('role', 'dialog');
-dialog.setAttribute('aria-modal', 'true');
-
-
-        const sheet = create(
-            'section',
-            'folio-selection-sheet'
-        );
-
-        const grip = create(
             'div',
-            'folio-sheet-grip'
+            'folio-selection-dialog'
         );
 
-        const header = create(
-            'div',
-            'folio-selection-header'
+        dialog.setAttribute('role', 'dialog');
+
+        dialog.setAttribute(
+            'aria-modal',
+            'true'
         );
-
-        const title = create(
-            'strong',
-            'folio-selection-title',
-            titles[mode]
-        );
-
-        const dismiss = makeButton(
-            'folio-selection-close'
-        );
-
-        dismiss.setAttribute(
-            'aria-label',
-            '关闭'
-        );
-
-        dismiss.appendChild(icon('fa-xmark'));
-
-        header.append(title, dismiss);
 
         dialog.setAttribute(
             'aria-label',
-            titles[mode]
+            '分组管理'
         );
 
-        const name = create(
-            'input',
-            'folio-selection-name'
+        dialog.innerHTML = `
+            <section class="folio-selection-sheet">
+                <div class="folio-sheet-grip"></div>
+
+                <div class="folio-selection-header">
+                    <button type="button"
+                        class="folio-selection-back"
+                        aria-label="返回"
+                        hidden>
+                        <span class="fa-solid fa-chevron-left"></span>
+                    </button>
+
+                    <strong class="folio-selection-title"></strong>
+
+                    <button type="button"
+                        class="folio-selection-close"
+                        aria-label="关闭">
+                        <span class="fa-solid fa-xmark"></span>
+                    </button>
+                </div>
+
+                <div class="folio-member-page">
+
+                    <input class="folio-selection-name"
+                        type="text"
+                        placeholder="输入分组名称"
+                        maxlength="120"
+                        autocomplete="off">
+
+                    <div class="folio-group-select-wrap">
+                        <select class="folio-group-select"
+                            aria-label="切换管理分组">
+                        </select>
+
+                        <span class="fa-solid fa-chevron-down"></span>
+                    </div>
+
+                    <div class="folio-selection-search">
+                        <span class="fa-solid fa-magnifying-glass"></span>
+
+                        <input type="search"
+                            placeholder="搜索条目或分组名称"
+                            autocomplete="off">
+                    </div>
+
+                    <div class="folio-selection-filters">
+                        <button type="button" data-filter="all">
+                            全部条目
+                        </button>
+                        <button type="button" data-filter="free">
+                            独立条目
+                        </button>
+                        <button type="button" data-filter="grouped">
+                            已分组
+                        </button>
+                    </div>
+
+                    <div class="folio-selection-tabs">
+                        <button type="button"
+                            class="folio-select-free">
+                            自由选择
+                        </button>
+
+                        <button type="button"
+                            class="folio-select-range">
+                            连续选择
+                        </button>
+                    </div>
+
+                    <div class="folio-selection-tools">
+                        <span class="folio-selection-count"></span>
+
+                        <button type="button"
+                            class="folio-select-all">
+                            全选
+                        </button>
+
+                        <button type="button"
+                            class="folio-select-invert">
+                            反选
+                        </button>
+
+                        <button type="button"
+                            class="folio-select-clear">
+                            清空
+                        </button>
+                    </div>
+
+                    <div class="folio-selection-list"></div>
+
+                    <div class="folio-selection-hint"
+                        aria-live="polite"
+                        hidden>
+                    </div>
+
+                    <div class="folio-selection-footer">
+                        <button type="button"
+                            class="folio-selection-cancel">
+                            取消
+                        </button>
+
+                        <button type="button"
+                            class="folio-selection-next">
+                            保存并继续
+                        </button>
+
+                        <button type="button"
+                            class="folio-selection-save">
+                            创建分组
+                        </button>
+                    </div>
+
+                </div>
+
+                <div class="folio-target-page" hidden>
+
+                    <div class="folio-selection-search">
+                        <span class="fa-solid fa-magnifying-glass"></span>
+
+                        <input type="search"
+                            placeholder="搜索目标分组"
+                            autocomplete="off">
+                    </div>
+
+                    <div class="folio-target-list"></div>
+
+                    <input class="folio-target-name"
+                        type="text"
+                        placeholder="输入新分组名称"
+                        maxlength="120"
+                        autocomplete="off"
+                        hidden>
+
+                    <div class="folio-target-hint"
+                        aria-live="polite">
+                    </div>
+
+                    <div class="folio-selection-footer">
+                        <button type="button"
+                            class="folio-target-cancel">
+                            返回
+                        </button>
+
+                        <button type="button"
+                            class="folio-target-confirm">
+                            确认移动
+                        </button>
+                    </div>
+
+                </div>
+            </section>
+        `;
+
+        const find = selector =>
+            dialog.querySelector(selector);
+
+        const title = find('.folio-selection-title');
+        const back = find('.folio-selection-back');
+        const dismiss = find('.folio-selection-close');
+
+        const memberPage = find('.folio-member-page');
+        const targetPage = find('.folio-target-page');
+
+        const name = find('.folio-selection-name');
+        const groupWrap = find('.folio-group-select-wrap');
+        const groupSelect = find('.folio-group-select');
+
+        const search = memberPage.querySelector(
+            'input[type="search"]'
         );
 
-        name.type = 'text';
-        name.placeholder = '输入分组名称';
-        name.maxLength = 120;
-        name.autocomplete = 'off';
+        const filters = find('.folio-selection-filters');
 
-        const groupName = create(
-            'div',
-            'folio-selection-group-name',
-            group?.name || ''
+        const free = find('.folio-select-free');
+        const range = find('.folio-select-range');
+        const count = find('.folio-selection-count');
+
+        const chooseAll = find('.folio-select-all');
+        const invert = find('.folio-select-invert');
+        const clear = find('.folio-select-clear');
+
+        const list = find('.folio-selection-list');
+        const hint = find('.folio-selection-hint');
+
+        const cancel = find('.folio-selection-cancel');
+        const next = find('.folio-selection-next');
+        const save = find('.folio-selection-save');
+
+        const targetSearch = targetPage.querySelector(
+            'input[type="search"]'
         );
 
-        const searchBox = create(
-            'div',
-            'folio-selection-search'
-        );
+        const targetList = find('.folio-target-list');
+        const targetName = find('.folio-target-name');
+        const targetHint = find('.folio-target-hint');
 
-        const search = create('input');
+        const targetCancel = find('.folio-target-cancel');
+        const targetConfirm = find('.folio-target-confirm');
 
-        search.type = 'search';
-        search.placeholder = '搜索条目或分组名称';
-        search.autocomplete = 'off';
-
-        searchBox.append(
-            icon('fa-magnifying-glass'),
-            search
-        );
-
-        const tabs = create(
-            'div',
-            'folio-selection-tabs'
-        );
-
-        const free = makeButton(
-            'folio-select-free',
-            '自由选择'
-        );
-
-        const range = makeButton(
-            'folio-select-range',
-            '连续选择'
-        );
-
-        tabs.append(free, range);
-
-        const tools = create(
-            'div',
-            'folio-selection-tools'
-        );
-
-        const count = create(
-            'span',
-            'folio-selection-count'
-        );
-
-        const chooseAll = makeButton(
-            'folio-select-all',
-            '全选'
-        );
-
-        const clear = makeButton(
-            'folio-select-clear',
-            '清空'
-        );
-
-        tools.append(count, chooseAll, clear);
-
-        const list = create(
-            'div',
-            'folio-selection-list'
-        );
-
-        const hint = create(
-            'div',
-            'folio-selection-hint'
-        );
-
-        const footer = create(
-            'div',
-            'folio-selection-footer'
-        );
-
-        const cancel = makeButton(
-            'folio-selection-cancel',
-            '取消'
-        );
-
-        const save = makeButton(
-            'folio-selection-save',
-            saveLabels[mode]
-        );
-
-        const saveNext = makeButton(
-    'folio-selection-next',
-    '保存并继续'
-);
-
-footer.append(cancel, saveNext, save);
-
-
-        sheet.append(
-            grip,
-            header,
-            mode === 'create' ? name : groupName,
-            searchBox,
-            tabs,
-            tools,
-            list,
-            hint,
-            footer
-        );
-
-        dialog.appendChild(sheet);
-
-        const host = toolbar.closest(
-    '#folio-preset-root'
-);
-
-if (!host) {
-    notify('预设页面尚未加载');
-    return;
-}
-
-host.appendChild(dialog);
-
-for (const type of [
-    'click',
-    'pointerdown',
-    'pointerup',
-    'mousedown',
-    'mouseup',
-    'touchstart',
-    'touchend'
-]) {
-    dialog.addEventListener(type, event => {
-        event.stopPropagation();
-    });
-}
-
-
-        active = {
+        const session = {
+            preset,
             dialog,
-            model,
-            preset
+            outer
         };
 
-        const rows = new Map();
+        active = session;
+
+        host.appendChild(dialog);
+
+        dialog.classList.add(
+            'folio-selection-open'
+        );
+
+        for (const type of [
+            'click',
+            'pointerdown',
+            'pointerup',
+            'mousedown',
+            'mouseup',
+            'touchstart',
+            'touchend'
+        ]) {
+            dialog.addEventListener(type, event => {
+                event.stopPropagation();
+            });
+        }
+
+        function currentGroup() {
+            return model.groups.find(
+                item => item.id === currentGroupId
+            ) || null;
+        }
+
+        function valid() {
+            return Boolean(
+                !disposed &&
+                active === session &&
+                getPreset() === preset &&
+                model === getModel() &&
+                !isBusy()
+            );
+        }
+
+        function message(text) {
+            const node = page === 'target'
+                ? targetHint
+                : hint;
+
+            node.hidden = !text;
+            node.textContent = text;
+        }
+
+        function positionKey() {
+            return [
+                mode,
+                currentGroupId || '',
+                filter,
+                search.value
+            ].join('|');
+        }
+
+        function capturePosition() {
+            const rect = list.getBoundingClientRect();
+
+            const candidates = [];
+
+            for (const [id, row] of rows) {
+                const box = row.getBoundingClientRect();
+
+                if (box.bottom <= rect.top + 1) {
+                    continue;
+                }
+
+                candidates.push({
+                    id,
+                    offset: box.top - rect.top
+                });
+
+                if (candidates.length >= 8) break;
+            }
+
+            return {
+                top: list.scrollTop,
+                candidates
+            };
+        }
+
+        function restorePosition(memory) {
+            const ticket = ++positionTicket;
+
+            function apply() {
+                if (
+                    !memory ||
+                    active !== session ||
+                    page !== 'members' ||
+                    ticket !== positionTicket
+                ) return;
+
+                const anchorItem =
+                    memory.candidates.find(item =>
+                        rows.has(item.id)
+                    );
+
+                if (!anchorItem) {
+                    list.scrollTop = memory.top;
+                    return;
+                }
+
+                const row = rows.get(anchorItem.id);
+
+                const difference =
+                    row.getBoundingClientRect().top -
+                    list.getBoundingClientRect().top -
+                    anchorItem.offset;
+
+                list.scrollTop += difference;
+            }
+
+            apply();
+
+            requestAnimationFrame(() => {
+                requestAnimationFrame(apply);
+            });
+        }
+
+        function fillGroups() {
+            groupSelect.replaceChildren();
+
+            if (mode === 'manage') {
+                const all = create(
+                    'option',
+                    '',
+                    `整理全部条目 · ${entries.length}条`
+                );
+
+                all.value = '';
+
+                groupSelect.appendChild(all);
+
+                const independent = create(
+                    'option',
+                    '',
+                    `独立条目 · ${model.independentCount}条`
+                );
+
+                independent.value = '__free__';
+
+                groupSelect.appendChild(independent);
+            }
+
+            for (const item of model.items) {
+                if (item.type !== 'group') continue;
+
+                const group = item.group;
+
+                const option = create(
+                    'option',
+                    '',
+                    `${group.name} · ${group.children.length}条`
+                );
+
+                option.value = group.id;
+
+                groupSelect.appendChild(option);
+            }
+
+            groupSelect.value =
+                currentGroupId || '';
+        }
+
+        function sourceEntries() {
+            if (mode === 'manage') {
+                if (currentGroupId === '__free__') {
+                    return entries.filter(
+                        item => !item.owner
+                    );
+                }
+
+                if (currentGroupId) {
+                    return entries.filter(
+                        item =>
+                            item.owner?.id === currentGroupId
+                    );
+                }
+
+                return entries;
+            }
+
+            if (mode === 'add') {
+                return entries.filter(
+                    item =>
+                        item.owner?.id !== currentGroupId
+                );
+            }
+
+            return entries;
+        }
+
+        function configure() {
+            const managing = mode === 'manage';
+
+            title.textContent =
+                mode === 'create'
+                    ? '新建分组'
+                    : managing
+                        ? '管理成员'
+                        : '添加成员';
+
+            name.hidden = mode !== 'create';
+
+            groupWrap.hidden = mode === 'create';
+
+            filters.hidden =
+                managing && Boolean(currentGroupId);
+
+            search.placeholder =
+                managing && currentGroupId &&
+                currentGroupId !== '__free__'
+                    ? '搜索组内成员'
+                    : '搜索条目或分组名称';
+
+            cancel.textContent =
+                managing ? '移出分组' : '取消';
+
+            next.hidden = managing;
+
+            save.textContent =
+                managing
+                    ? '移动至分组 ›'
+                    : mode === 'add'
+                        ? '添加到分组'
+                        : '创建分组';
+
+            fillGroups();
+        }
+
+        function changeSummary(targetId) {
+            let moved = 0;
+            let released = 0;
+            let emptied = 0;
+            let filterChanged = 0;
+
+            const destinationGroup =
+                model.groups.find(
+                    item => item.id === targetId
+                );
+
+            const destinationEnabled =
+                destinationGroup
+                    ? groupEnabled(
+                        preset,
+                        destinationGroup
+                    )
+                    : true;
+
+            const remaining = new Map(
+                model.groups.map(item => [
+                    item.id,
+                    item.children.length
+                ])
+            );
+
+            const states = new Map();
+
+            for (const item of entries) {
+                if (!selected.has(item.prompt.id)) {
+                    continue;
+                }
+
+                const owner = item.owner;
+
+                if (
+                    owner &&
+                    owner.id !== targetId
+                ) {
+                    if (targetId === null) {
+                        released++;
+                    } else {
+                        moved++;
+                    }
+
+                    remaining.set(
+                        owner.id,
+                        remaining.get(owner.id) - 1
+                    );
+                }
+
+                let before = true;
+
+                if (owner) {
+                    if (!states.has(owner.id)) {
+                        states.set(
+                            owner.id,
+                            groupEnabled(preset, owner)
+                        );
+                    }
+
+                    before = states.get(owner.id);
+                }
+
+                if (
+                    item.prompt.enabled &&
+                    before !== destinationEnabled
+                ) {
+                    filterChanged++;
+                }
+            }
+
+            for (const amount of remaining.values()) {
+                if (!amount) emptied++;
+            }
+
+            const messages = [];
+
+            if (moved) {
+                messages.push(`${moved} 条将移出原分组`);
+            }
+
+            if (released) {
+                messages.push(`${released} 条将成为独立条目`);
+            }
+
+            if (emptied) {
+                messages.push(`${emptied} 个空分组将隐藏`);
+            }
+
+            if (filterChanged) {
+                messages.push(
+                    `${filterChanged} 条的生成状态可能改变`
+                );
+            }
+
+            return messages.join(' · ');
+        }
 
         function update() {
+            const managing = mode === 'manage';
+
             free.setAttribute(
                 'aria-pressed',
                 String(!rangeMode)
@@ -472,13 +805,17 @@ for (const type of [
                 String(rangeMode)
             );
 
-            count.textContent =
-                `已选择 ${selected.size} 条`;
+            for (const node of filters.children) {
+                node.setAttribute(
+                    'aria-pressed',
+                    String(node.dataset.filter === filter)
+                );
+            }
 
-            chooseAll.textContent =
-                search.value.trim()
-                    ? '全选结果'
-                    : '全选';
+            const total = sourceEntries().length;
+
+            count.textContent =
+                `已选 ${selected.size}/${total}`;
 
             for (const [id, row] of rows) {
                 row.setAttribute(
@@ -492,123 +829,64 @@ for (const type of [
                 );
             }
 
-            let moved = 0;
-            let removed = 0;
-            let changesFilter = false;
+            const unavailable =
+                saving ||
+                !selected.size ||
+                anchor !== null;
 
-            const emptied = new Set();
+            next.disabled = unavailable;
+            save.disabled = unavailable;
 
-            try {
-                const destinationEnabled = group
-                    ? groupEnabled(preset, group)
-                    : true;
+            const removable = entries.some(item =>
+                selected.has(item.prompt.id) &&
+                item.owner
+            );
 
-                const remaining = new Map(
-                    model.groups.map(item => [
-                        item.id,
-                        item.children.length
-                    ])
-                );
+            cancel.disabled = managing &&
+                (unavailable || !removable);
 
-                for (const item of all) {
-                    const id = item.prompt.id;
-                    const owner = item.owner;
-
-                    if (
-                        selected.has(id) &&
-                        owner &&
-                        owner !== group
-                    ) {
-                        moved++;
-
-                        remaining.set(
-                            owner.id,
-                            remaining.get(owner.id) - 1
-                        );
-
-                        if (
-                            groupEnabled(preset, owner) !==
-                            destinationEnabled
-                        ) {
-                            changesFilter = true;
-                        }
-                    }
-
-                    if (
-                        selected.has(id) &&
-                        !owner &&
-                        !destinationEnabled
-                    ) {
-                        changesFilter = true;
-                    }
-
-                    if (
-                        mode === 'manage' &&
-                        owner === group &&
-                        !selected.has(id)
-                    ) {
-                        removed++;
-
-                        if (!destinationEnabled) {
-                            changesFilter = true;
-                        }
-                    }
-                }
-
-                for (const [id, length] of remaining) {
-                    if (length === 0) emptied.add(id);
-                }
-            } catch (error) {
-                hint.textContent = error.message;
-                save.disabled = true;
-                return;
-            }
+            chooseAll.disabled = !visible.length;
+            invert.disabled = !visible.length;
+            clear.disabled = !selected.size &&
+                anchor === null;
 
             const messages = [];
 
             if (rangeMode) {
                 messages.push(
                     anchor === null
-                        ? '点击范围起点，再点击终点'
-                        : '已选择起点，请点击终点'
+                        ? '点击起点，再点击终点'
+                        : '已选起点，请点击终点'
                 );
             }
 
-            if (moved) {
-                messages.push(
-                    `${moved} 条将移出原分组`
-                );
+            if (search.value.trim()) {
+                messages.push(`找到 ${visible.length} 条`);
             }
 
-            if (removed) {
-                messages.push(
-                    `${removed} 条将成为独立条目`
-                );
-            }
+            if (selected.size && !managing) {
+                try {
+                    const summary = changeSummary(
+                        mode === 'add'
+                            ? currentGroupId
+                            : '__new__'
+                    );
 
-            if (emptied.size) {
-                messages.push(
-                    `${emptied.size} 个空分组将隐藏`
-                );
-            }
-
-            if (changesFilter) {
-                messages.push(
-                    '部分条目的生成状态可能改变'
-                );
+                    if (summary) messages.push(summary);
+                } catch (error) {
+                    messages.push(error.message);
+                    next.disabled = true;
+                    save.disabled = true;
+                }
             }
 
             hint.textContent = messages.join(' · ');
-
             hint.hidden = !messages.length;
-
-            save.disabled =
-                saving ||
-                selected.size === 0 ||
-                anchor !== null;
         }
 
         function selectEntry(id) {
+            if (saving) return;
+
             if (!rangeMode) {
                 if (selected.has(id)) {
                     selected.delete(id);
@@ -650,19 +928,34 @@ for (const type of [
             update();
         }
 
-        function renderList() {
+        function renderList(memory = null) {
+            positionTicket++;
             rows.clear();
 
-            const text = search.value
+            const keyword = search.value
                 .trim()
                 .toLowerCase();
 
-            visible = entries.filter(item => {
-                const label =
-                    item.prompt.name + ' ' +
-                    (item.owner?.name || '');
+            visible = sourceEntries().filter(item => {
+                if (!filters.hidden) {
+                    if (filter === 'free' && item.owner) {
+                        return false;
+                    }
 
-                return label.toLowerCase().includes(text);
+                    if (
+                        filter === 'grouped' &&
+                        !item.owner
+                    ) {
+                        return false;
+                    }
+                }
+
+                const text = [
+                    item.prompt.name,
+                    item.owner?.name || ''
+                ].join(' ').toLowerCase();
+
+                return text.includes(keyword);
             });
 
             const fragment =
@@ -673,7 +966,9 @@ for (const type of [
                     create(
                         'div',
                         'folio-selection-empty',
-                        '没有找到相关条目'
+                        keyword
+                            ? '没有找到相关条目'
+                            : '这里暂时没有条目'
                     )
                 );
             }
@@ -681,7 +976,7 @@ for (const type of [
             for (const item of visible) {
                 const prompt = item.prompt;
 
-                const row = makeButton(
+                const row = button(
                     'folio-selection-row'
                 );
 
@@ -708,14 +1003,20 @@ for (const type of [
 
                 row.append(check, label);
 
-                if (item.owner) {
-                    const owner = create(
-                        'span',
-                        'folio-selection-owner',
-                        item.owner.name
+                if (
+                    item.owner &&
+                    !(
+                        mode === 'manage' &&
+                        currentGroupId
+                    )
+                ) {
+                    row.appendChild(
+                        create(
+                            'span',
+                            'folio-selection-owner',
+                            item.owner.name
+                        )
                     );
-
-                    row.appendChild(owner);
                 }
 
                 row.addEventListener('click', () => {
@@ -729,80 +1030,319 @@ for (const type of [
 
             list.replaceChildren(fragment);
 
-            list.scrollTop = 0;
-
             update();
+
+            if (memory) {
+                restorePosition(memory);
+            } else {
+                list.scrollTop = 0;
+            }
         }
 
-        function submit(keepOpen = false) {
+        function targetOption(id, label, extra) {
+            const row = button('folio-target-row');
 
+            row.classList.toggle(
+                'folio-target-selected',
+                destination === id
+            );
+
+            row.setAttribute(
+                'aria-pressed',
+                String(destination === id)
+            );
+
+            const symbol = id === '__new__'
+                ? 'fa-plus'
+                : id === null
+                    ? 'fa-link-slash'
+                    : 'fa-folder';
+
+            row.append(
+                icon(symbol),
+                create(
+                    'span',
+                    'folio-target-label',
+                    label
+                )
+            );
+
+            if (extra) {
+                row.appendChild(
+                    create(
+                        'span',
+                        'folio-target-count',
+                        extra
+                    )
+                );
+            }
+
+            if (destination === id) {
+                row.appendChild(icon('fa-check'));
+            }
+
+            row.addEventListener('click', () => {
+                destination = id;
+
+                const top = targetList.scrollTop;
+
+                renderTargets();
+
+                targetList.scrollTop = top;
+
+                if (id === '__new__') {
+                    targetName.focus({
+                        preventScroll: true
+                    });
+                }
+            });
+
+            return row;
+        }
+
+        function renderTargets() {
+            const keyword = targetSearch.value
+                .trim()
+                .toLowerCase();
+
+            const fragment =
+                document.createDocumentFragment();
+
+            if (destination === null) {
+                fragment.appendChild(
+                    targetOption(
+                        null,
+                        '移出分组',
+                        ''
+                    )
+                );
+            } else {
+                fragment.appendChild(
+                    targetOption(
+                        '__new__',
+                        '新建分组',
+                        ''
+                    )
+                );
+
+                for (const item of model.items) {
+                    if (item.type !== 'group') continue;
+
+                    const group = item.group;
+
+                    if (group.id === currentGroupId) {
+                        continue;
+                    }
+
+                    if (
+                        !group.name
+                            .toLowerCase()
+                            .includes(keyword)
+                    ) continue;
+
+                    fragment.appendChild(
+                        targetOption(
+                            group.id,
+                            group.name,
+                            `${group.children.length} 条`
+                        )
+                    );
+                }
+            }
+
+            targetList.replaceChildren(fragment);
+
+            targetName.hidden =
+                destination !== '__new__';
+
+            targetSearch.parentElement.hidden =
+                destination === null;
+
+            targetConfirm.textContent =
+                destination === '__new__'
+                    ? '创建并移动'
+                    : destination === null
+                        ? '确认移出'
+                        : '确认移动';
+
+            targetConfirm.disabled =
+                destination === undefined ||
+                saving;
+
+            let description =
+                `已选择 ${selected.size} 条`;
+
+            if (destination !== undefined) {
+                try {
+                    const summary =
+                        changeSummary(destination);
+
+                    if (summary) {
+                        description += ' · ' + summary;
+                    }
+                } catch (error) {
+                    description = error.message;
+                    targetConfirm.disabled = true;
+                }
+            }
+
+            targetHint.textContent = description;
+            targetHint.hidden = false;
+        }
+
+        function showTargets(remove = false) {
             if (
-                disposed ||
-                saving ||
-                isBusy() ||
-                !active ||
-                active.dialog !== dialog
+                !selected.size ||
+                anchor !== null ||
+                saving
             ) return;
 
+            positions.set(
+                positionKey(),
+                capturePosition()
+            );
+
+            destination = remove ? null : undefined;
+
+            page = 'target';
+
+            memberPage.hidden = true;
+            targetPage.hidden = false;
+
+            title.textContent = remove
+                ? '移出分组'
+                : '移动至分组';
+
+            back.hidden = false;
+
+            targetSearch.value = '';
+            targetName.value = '';
+
+            renderTargets();
+
+            targetList.scrollTop = 0;
+        }
+
+        function showMembers() {
+            page = 'members';
+
+            memberPage.hidden = false;
+            targetPage.hidden = true;
+
+            back.hidden = true;
+
+            configure();
+
+            update();
+
+            const memory = positions.get(positionKey());
+
+            if (memory) {
+                restorePosition(memory);
+            }
+        }
+
+        function saveChanges(
+            targetId,
+            newName = '',
+            keepOpen = false
+        ) {
             if (
-                getModel() !== model ||
-                getPreset() !== preset
-            ) {
-                close();
-                notify('预设已变化，请重新选择');
+                saving ||
+                !selected.size ||
+                anchor !== null
+            ) return;
+
+            if (!valid()) {
+                message('预设正在同步，请重新打开面板');
                 return;
             }
 
-            if (!selected.size) {
-                notify('请至少选择一个条目');
-                return;
-            }
+            const creating = targetId === '__new__';
 
-            if (anchor !== null) {
-                notify('请先选择范围终点');
-                return;
-            }
+            const value = newName.trim();
 
-            const value = name.value.trim();
+            if (creating) {
+                if (!value) {
+                    message('请输入分组名称');
 
-            if (mode === 'create' && !value) {
-                name.focus();
-                hint.hidden = false;
-                hint.textContent = '请输入分组名称';
-                return;
-            }
+                    const input = page === 'target'
+                        ? targetName
+                        : name;
 
-            if (
-                mode === 'create' &&
-                model.groups.some(
-                    item => item.name.trim() === value
-                )
-            ) {
-                hint.hidden = false;
-                hint.textContent = '已经存在同名分组';
-                return;
-            }
-
-            saving = true;
-save.disabled = true;
-saveNext.disabled = true;
-
-
-            try {
-                const current = readStorage();
-
-                if (current.raw !== snapshot.raw) {
-                    close();
-
-                    notify(
-                        '分组记录已变化，请重新打开'
-                    );
+                    input.focus({
+                        preventScroll: true
+                    });
 
                     return;
                 }
 
-                const data = current.data;
+                if (
+                    model.groups.some(item =>
+                        item.name.trim() === value
+                    )
+                ) {
+                    message('已经存在同名分组');
+                    return;
+                }
+            }
 
+            if (
+                targetId !== null &&
+                !creating &&
+                !model.groups.some(
+                    item => item.id === targetId
+                )
+            ) {
+                message('目标分组已经不存在');
+                return;
+            }
+
+            const entryMap = new Map(
+                entries.map(item => [
+                    item.prompt.id,
+                    item
+                ])
+            );
+
+            if (
+                [...selected].some(id =>
+                    !entryMap.has(id)
+                )
+            ) {
+                message('条目已经变化，请重新打开面板');
+                return;
+            }
+
+            const memory = page === 'target'
+                ? positions.get(positionKey())
+                : capturePosition();
+
+            const previousGroupIndex =
+                model.items
+                    .filter(item => item.type === 'group')
+                    .findIndex(
+                        item =>
+                            item.group.id === currentGroupId
+                    );
+
+            saving = true;
+            update();
+
+            targetConfirm.disabled = true;
+
+            let written = false;
+
+            try {
+                const latest = readStorage();
+
+                if (latest.raw !== snapshot.raw) {
+                    throw new Error(
+                        '分组记录已变化，请重新打开面板'
+                    );
+                }
+
+                const data = latest.data;
                 const key = presetKey(preset);
 
                 const record = data[key] || {};
@@ -811,7 +1351,7 @@ saveNext.disabled = true;
                     typeof record !== 'object' ||
                     Array.isArray(record)
                 ) {
-                    throw new Error('预设分组记录异常');
+                    throw new Error('分组记录格式异常');
                 }
 
                 if (
@@ -822,143 +1362,238 @@ saveNext.disabled = true;
                         Array.isArray(record.assignments)
                     )
                 ) {
-                    throw new Error('成员归属记录异常');
+                    throw new Error('成员归属数据异常');
                 }
 
                 const assignments = {
                     ...(record.assignments || {})
                 };
 
-                let targetId = group?.id;
+                let actualTarget = targetId;
 
-                if (mode === 'create') {
+                if (creating) {
                     if (
                         record.custom != null &&
                         !Array.isArray(record.custom)
                     ) {
-                        throw new Error('个人分组列表异常');
+                        throw new Error('个人分组记录异常');
                     }
 
-                    targetId = makeGroupId();
+                    actualTarget = newId();
 
                     record.custom = [
                         ...(record.custom || []),
                         {
-                            id: targetId,
+                            id: actualTarget,
                             name: value
                         }
                     ];
                 }
 
-                if (mode === 'manage') {
-                    for (const item of group.children) {
-                        if (!selected.has(item.id)) {
-                            assignments[
-                                'p:' + item.id
-                            ] = null;
-                        }
-                    }
-                }
+                let changed = 0;
 
                 for (const id of selected) {
-                    assignments['p:' + id] = targetId;
+                    const item = entryMap.get(id);
+
+                    const before =
+                        item.owner?.id || null;
+
+                    if (before === actualTarget) {
+                        continue;
+                    }
+
+                    assignments['p:' + id] =
+                        actualTarget;
+
+                    changed++;
+                }
+
+                if (!changed) {
+                    throw new Error('没有需要移动的条目');
                 }
 
                 record.assignments = assignments;
 
                 data[key] = record;
 
-                localStorage.setItem(
-                    KEY,
-                    JSON.stringify(data)
+                const raw = JSON.stringify(data);
+
+                localStorage.setItem(KEY, raw);
+
+                written = true;
+
+                snapshot = { raw, data };
+
+                refresh();
+
+                const updated = getModel();
+
+                if (
+                    !updated ||
+                    updated.preset !== preset ||
+                    getPreset() !== preset
+                ) {
+                    close();
+                    notify('已保存，请等待预设同步');
+                    return;
+                }
+
+                const updatedEntries =
+                    getEntries(updated);
+
+                const updatedOwners = new Map(
+                    updatedEntries.map(item => [
+                        item.prompt.id,
+                        item.owner?.id || null
+                    ])
                 );
 
-const memory = scrollMemory;
-const previousPreset = preset;
-const previousGroupId = group?.id;
+                if (
+                    [...selected].some(id =>
+                        updatedOwners.get(id) !==
+                        actualTarget
+                    )
+                ) {
+                    close();
 
-if (keepOpen) {
-    const listRect = list.getBoundingClientRect();
-
-    const firstVisible = [...rows.entries()].find(
-        ([, row]) =>
-            row.getBoundingClientRect().bottom >
-            listRect.top + 1
-    );
-
-    selectionMemory = {
-        preset,
-        top: list.scrollTop,
-        id: firstVisible?.[0] || null,
-        offset: firstVisible
-            ? firstVisible[1]
-                .getBoundingClientRect().top -
-                listRect.top
-            : 0,
-        search: search.value,
-        rangeMode
-    };
-} else {
-    selectionMemory = null;
-}
-
-
-close(false);
-
-try {
-    refresh();
-
-    restoreScroll(memory);
-
-    if (
-        keepOpen &&
-        !disposed &&
-        getPreset() === previousPreset
-    ) {
-        const latest = getModel();
-
-        if (
-            latest &&
-            latest.preset === previousPreset
-        ) {
-            if (mode === 'create') {
-                open('create');
-            } else {
-                const previousIndex =
-                    model.groups.findIndex(
-                        item =>
-                            item.id === previousGroupId
+                    notify(
+                        '记录已保存，请刷新后核对成员归属'
                     );
 
-                const nextGroup =
-                    latest.groups[previousIndex + 1] ||
-                    latest.groups[0];
-
-                if (nextGroup) {
-                    open('manage', nextGroup);
+                    return;
                 }
-            }
-        }
-    }
-} finally {
-    if (!active) {
-    scrollMemory = null;
-    selectionMemory = null;
-}
 
-}
+                model = updated;
+                entries = updatedEntries;
 
+                restoreOuter(outer);
+
+                if (!keepOpen) {
+                    close();
+                    return;
+                }
+
+                selected.clear();
+                anchor = null;
+
+                saving = false;
+
+                if (
+                    currentGroupId &&
+                    currentGroupId !== '__free__' &&
+                    !currentGroup()
+                ) {
+                    const groups = model.items
+                        .filter(item => item.type === 'group')
+                        .map(item => item.group);
+
+                    const index = Math.max(
+                        0,
+                        Math.min(
+                            previousGroupIndex,
+                            groups.length - 1
+                        )
+                    );
+
+                    currentGroupId =
+                        groups[index]?.id || null;
+
+                    if (
+                        !currentGroupId &&
+                        mode === 'add'
+                    ) {
+                        mode = 'create';
+                    }
+                }
+
+                if (mode === 'create') {
+                    name.value = '';
+                }
+
+                destination = undefined;
+
+                page = 'members';
+
+                memberPage.hidden = false;
+                targetPage.hidden = true;
+
+                back.hidden = true;
+
+                configure();
+                renderList(memory);
+
+                sequenceNotice(changed);
 
             } catch (error) {
                 saving = false;
-saveNext.disabled = false;
 
-hint.hidden = false;
+                if (written) {
+                    close();
 
-                hint.textContent = error.message;
+                    notify('记录已写入，请重新打开核对');
+                    return;
+                }
 
-                save.disabled = false;
+                update();
+
+                if (page === 'target') {
+                    renderTargets();
+                }
+
+                message(error.message);
             }
+        }
+
+        function sequenceNotice(amount) {
+            const text =
+                mode === 'manage'
+                    ? `已整理 ${amount} 条成员`
+                    : `已保存 ${amount} 条成员`;
+
+            hint.hidden = false;
+            hint.textContent = text;
+        }
+
+        groupSelect.addEventListener('change', () => {
+            positions.set(
+                positionKey(),
+                capturePosition()
+            );
+
+            currentGroupId =
+                groupSelect.value || null;
+
+            selected.clear();
+
+            anchor = null;
+            filter = 'all';
+            search.value = '';
+
+            configure();
+
+            renderList(
+                positions.get(positionKey())
+            );
+        });
+
+        for (const node of filters.children) {
+            node.addEventListener('click', () => {
+                if (node.dataset.filter === filter) {
+                    return;
+                }
+
+                positions.set(
+                    positionKey(),
+                    capturePosition()
+                );
+
+                filter = node.dataset.filter;
+                anchor = null;
+
+                renderList(
+                    positions.get(positionKey())
+                );
+            });
         }
 
         free.addEventListener('click', () => {
@@ -983,6 +1618,22 @@ hint.hidden = false;
             update();
         });
 
+        invert.addEventListener('click', () => {
+            anchor = null;
+
+            for (const item of visible) {
+                const id = item.prompt.id;
+
+                if (selected.has(id)) {
+                    selected.delete(id);
+                } else {
+                    selected.add(id);
+                }
+            }
+
+            update();
+        });
+
         clear.addEventListener('click', () => {
             anchor = null;
             selected.clear();
@@ -994,113 +1645,117 @@ hint.hidden = false;
             renderList();
         });
 
-        name.addEventListener('keydown', event => {
-            if (
-                event.key === 'Enter' &&
-                !event.isComposing
-            ) {
-                event.preventDefault();
-                name.blur();
+        targetSearch.addEventListener(
+            'input',
+            () => {
+                renderTargets();
+                targetList.scrollTop = 0;
             }
-        });
+        );
 
-        dismiss.addEventListener('click', close);
-        cancel.addEventListener('click', close);
-
-        save.addEventListener('click', () => {
-    submit(false);
-});
-
-saveNext.addEventListener('click', () => {
-    if (!save.disabled) {
-        submit(true);
-    }
-});
-
-
-        dialog.addEventListener('cancel', event => {
-            event.preventDefault();
-            close();
-        });
-
-        dialog.addEventListener('click', event => {
-            if (event.target !== dialog) return;
-
-            const rect = sheet.getBoundingClientRect();
-
-            if (
-                event.clientX < rect.left ||
-                event.clientX > rect.right ||
-                event.clientY < rect.top ||
-                event.clientY > rect.bottom
-            ) {
+        cancel.addEventListener('click', () => {
+            if (mode === 'manage') {
+                showTargets(true);
+            } else {
                 close();
             }
         });
 
-        const savedPosition =
-    selectionMemory?.preset === preset
-        ? selectionMemory
-        : null;
+        save.addEventListener('click', () => {
+            if (mode === 'manage') {
+                showTargets();
+                return;
+            }
 
-selectionMemory = null;
+            saveChanges(
+                mode === 'create'
+                    ? '__new__'
+                    : currentGroupId,
+                name.value,
+                false
+            );
+        });
 
-if (savedPosition) {
-    search.value = savedPosition.search;
-    rangeMode = savedPosition.rangeMode;
-}
+        next.addEventListener('click', () => {
+            saveChanges(
+                mode === 'create'
+                    ? '__new__'
+                    : currentGroupId,
+                name.value,
+                true
+            );
+        });
 
-renderList();
+        targetConfirm.addEventListener('click', () => {
+            if (destination === undefined) return;
 
-dialog.classList.add('folio-selection-open');
+            saveChanges(
+                destination,
+                targetName.value,
+                true
+            );
+        });
 
-if (savedPosition) {
-    function restorePosition() {
-        if (
-            active?.dialog !== dialog ||
-            !list.isConnected
-        ) return;
-
-        const target = rows.get(savedPosition.id);
-
-        if (target) {
-            const listRect =
-                list.getBoundingClientRect();
-
-            const targetRect =
-                target.getBoundingClientRect();
-
-            list.scrollTop +=
-                targetRect.top -
-                listRect.top -
-                savedPosition.offset;
-        } else {
-            list.scrollTop = savedPosition.top;
+        for (const input of [name, targetName]) {
+            input.addEventListener('keydown', event => {
+                if (
+                    event.key === 'Enter' &&
+                    !event.isComposing
+                ) {
+                    event.preventDefault();
+                    input.blur();
+                }
+            });
         }
-    }
 
-    restorePosition();
+        dismiss.addEventListener('click', close);
 
-    requestAnimationFrame(() => {
-        requestAnimationFrame(restorePosition);
-    });
-}
+        back.addEventListener('click', showMembers);
 
+        targetCancel.addEventListener(
+            'click',
+            showMembers
+        );
 
+        dialog.addEventListener('click', event => {
+            if (event.target !== dialog) return;
+
+            if (page === 'target') {
+                showMembers();
+            } else {
+                close();
+            }
+        });
+
+        dialog.addEventListener('keydown', event => {
+            if (event.key !== 'Escape') return;
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            if (page === 'target') {
+                showMembers();
+            } else {
+                close();
+            }
+        });
+
+        configure();
+        renderList();
     }
 
     plus.addEventListener('click', event => {
-    event.preventDefault();
-    event.stopPropagation();
+        event.preventDefault();
+        event.stopPropagation();
 
-    open('create');
-});
-
+        open('create');
+    });
 
     function dispose() {
         disposed = true;
 
         close();
+
         plus.remove();
     }
 
