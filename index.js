@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '0.3.0';
+    const VERSION = '0.3.1';
     const INSTANCE = '__ruruFolioExtension';
 
     const LIST = '#completion_prompt_manager_list';
@@ -755,8 +755,16 @@ return {
     ),
     enabled: entry.enabled !== false,
     tokens: counts[id] != null
-        ? String(counts[id])
-        : nativeToken || '-',
+    ? String(counts[id])
+    : (
+        rows[index]
+            ?.querySelector(
+                '.prompt_manager_prompt_tokens'
+            )
+            ?.textContent
+            ?.trim() || '-'
+    ),
+
     canEdit: controls.canEdit,
     canToggle: controls.canToggle,
     type: actionModule.getPromptType(
