@@ -897,56 +897,88 @@ export function createTools(options) {
         });
     }
 
-    function updateGroupTokens(group, bar) {
-        if (!group || !bar) return;
+function updateGroupTokens(group, bar) {
+    if (!group || !bar) return;
 
-        let amount = 0;
-        let unknown = 0;
+    let amount = 0;
+    let unknown = 0;
+    let enabled = 0;
 
-        for (const prompt of group.children) {
-            if (!prompt.enabled) continue;
+    for (const prompt of group.children) {
+        if (!prompt.enabled) continue;
 
-            const value = String(
-                prompt.tokens ?? ''
-            ).replace(/[,，\s]/g, '');
+        enabled++;
 
-            if (!/^\d+$/.test(value)) {
-                unknown++;
-                continue;
-            }
+        const value = String(
+            prompt.tokens ?? ''
+        ).replace(/[,，\s]/g, '');
 
-            amount += Number(value);
+        if (!/^\d+$/.test(value)) {
+            unknown++;
+            continue;
         }
 
-        let token = bar.querySelector(
-            '.folio-group-tokens'
+        amount += Number(value);
+    }
+
+    const count = bar.querySelector(
+        '.folio-group-count'
+    );
+
+    if (!count) return;
+
+    let meta = bar.querySelector(
+        '.folio-group-meta'
+    );
+
+    if (!meta) {
+        meta = create(
+            'span',
+            'folio-group-meta'
         );
 
-        if (!token) {
-            token = create(
+        const name = bar.querySelector(
+            '.folio-group-name'
+        );
+
+        if (!name) return;
+
+        name.after(meta);
+
+        meta.append(
+            create('span', '', '［'),
+            count,
+            create(
+                'span',
+                'folio-meta-divider',
+                ' · '
+            ),
+            create(
                 'span',
                 'folio-group-tokens'
-            );
-
-            const count = bar.querySelector(
-                '.folio-group-count'
-            );
-
-            if (count) {
-                count.before(token);
-            }
-        }
-
-        token.textContent = unknown
-            ? amount
-                ? `${amount}+t`
-                : '—'
-            : `${amount}t`;
-
-        token.title = unknown
-            ? `已统计 ${amount} Tokens，另有 ${unknown} 条暂未获取`
-            : `已开启成员合计 ${amount} Tokens`;
+            ),
+            create('span', '', '］')
+        );
     }
+
+    const token = meta.querySelector(
+        '.folio-group-tokens'
+    );
+
+    count.textContent =
+        `${enabled}/${group.children.length}`;
+
+    token.textContent = unknown
+        ? amount
+            ? `${amount}+T`
+            : '—'
+        : `${amount}T`;
+
+    meta.title = unknown
+        ? `已开启 ${enabled} 条，已统计 ${amount} Tokens，另有 ${unknown} 条暂未获取`
+        : `已开启 ${enabled} 条，合计 ${amount} Tokens`;
+}
+
 
     function refreshTokens() {
         const model = getModel();
