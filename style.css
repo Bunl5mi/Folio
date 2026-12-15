@@ -183,101 +183,7 @@
     opacity: 1;
 }
 
-#folio-preset-root .folio-main-search {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    width: 100%;
-    min-width: 0;
-    min-height: 44px;
-    margin: 8px 0 12px;
-    padding: 0 7px 0 13px;
-    box-sizing: border-box;
-    background: var(--folio-soft);
-    color: inherit;
-    border: 0;
-    border-radius: 0;
-}
 
-#folio-preset-root .folio-main-search[hidden] {
-    display: none !important;
-}
-
-#folio-preset-root
-.folio-main-search > .fa-magnifying-glass {
-    flex-shrink: 0;
-    font-size: 12px;
-    opacity: .42;
-}
-
-#folio-preset-root .folio-main-search-input {
-    appearance: none;
-    -webkit-appearance: none;
-    display: block;
-    flex: 1;
-    width: 0;
-    min-width: 0;
-    height: 42px;
-    margin: 0;
-    padding: 0 5px;
-    border: 0;
-    border-radius: 0;
-    outline: none;
-    box-shadow: none;
-    color: inherit;
-    background: transparent;
-    font-family: inherit;
-    font-size: 16px;
-    font-weight: 400;
-    text-shadow: none;
-}
-
-#folio-preset-root
-.folio-main-search-input::placeholder {
-    color: inherit;
-    opacity: .4;
-    font-size: 13px;
-}
-
-#folio-preset-root .folio-search-count {
-    flex-shrink: 0;
-    min-width: 26px;
-    padding: 0 2px;
-    font-size: 11px;
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-    white-space: nowrap;
-    opacity: .55;
-}
-
-#folio-preset-root .folio-main-search button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 27px;
-    width: 27px;
-    min-width: 27px;
-    height: 39px;
-    padding: 0;
-    background: transparent;
-    color: inherit;
-    border: 0;
-    border-radius: 0;
-    font-size: 12px;
-    opacity: .65;
-}
-
-#folio-preset-root
-.folio-main-search .folio-search-close {
-    font-size: 15px;
-}
-
-#folio-preset-root
-.folio-main-search button:disabled {
-    opacity: .18;
-    pointer-events: none;
-}
 
 #folio-preset-root .folio-group-meta {
     display: inline-flex;
@@ -327,23 +233,6 @@
     opacity: .4;
 }
 
-
-#folio-preset-root
-.folio-prompt.folio-search-hit,
-#folio-preset-root
-.folio-group-bar.folio-search-hit {
-    background: color-mix(
-        in srgb,
-        currentColor 12%,
-        transparent
-    );
-    box-shadow: inset 2px 0 0
-        color-mix(
-            in srgb,
-            currentColor 40%,
-            transparent
-        );
-}
 
 #folio-preset-root .folio-tool-menu {
     position: relative;
@@ -458,17 +347,6 @@
     font-size: 10px;
 }
 
-
-    #folio-preset-root .folio-main-search {
-        gap: 3px;
-        padding-left: 10px;
-        padding-right: 4px;
-    }
-
-    #folio-preset-root .folio-main-search button {
-        flex-basis: 25px;
-        min-width: 25px;
-    }
 }
 
 
