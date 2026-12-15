@@ -1,0 +1,153 @@
+/* 搜索 */
+
+#folio-preset-root .fs-search,
+#folio-preset-root .fs-navigation {
+    --fs-soft: color-mix(
+        in srgb,
+        currentColor 5%,
+        transparent
+    );
+
+    --fs-active: color-mix(
+        in srgb,
+        currentColor 9%,
+        transparent
+    );
+
+    --fs-line: color-mix(
+        in srgb,
+        currentColor 12%,
+        transparent
+    );
+
+    color: inherit;
+    font-family: inherit;
+    text-shadow: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#folio-preset-root .fs-search *,
+#folio-preset-root .fs-navigation * {
+    box-sizing: border-box;
+}
+
+#folio-preset-root .fs-search[hidden],
+#folio-preset-root .fs-navigation[hidden],
+#folio-preset-root .fs-shade[hidden],
+#folio-preset-root .fs-search [hidden] {
+    display: none !important;
+}
+
+#folio-preset-root .fs-search {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    margin: 5px 0 12px;
+    padding: 0;
+}
+
+#folio-preset-root :is(
+    .fs-search,
+    .fs-navigation
+) button {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    text-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition:
+        opacity .15s ease,
+        background-color .15s ease;
+}
+
+#folio-preset-root :is(
+    .fs-search,
+    .fs-navigation
+) button:active {
+    opacity: .45;
+}
+
+#folio-preset-root .fs-input-wrap {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 7px 0 13px;
+    background: var(--fs-soft);
+}
+
+#folio-preset-root
+.fs-input-wrap > .fa-magnifying-glass {
+    flex-shrink: 0;
+    font-size: 13px;
+    opacity: .45;
+}
+
+#folio-preset-root .fs-input-wrap .fs-input {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 44px;
+    padding: 0 4px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    color: inherit;
+    background: transparent;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    text-shadow: none;
+}
+
+#folio-preset-root .fs-input::placeholder {
+    color: inherit;
+    font-size: 13px;
+    opacity: .42;
+}
+
+#folio-preset-root .fs-input-wrap .fs-clear {
+    flex: 0 0 25px;
+    width: 25px;
+    height: 40px;
+    font-size: 13px;
+    opacity: .35;
+}
+
+#folio-preset-root .fs-input-wrap .fs-dismiss {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 40px;
+    font-size: 16px;
+    opacity: .6;
+}
+
+/* 搜索范围 */
+
+#folio-preset-root .fs-tabs {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 4p
