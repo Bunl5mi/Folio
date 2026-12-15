@@ -1,6 +1,6 @@
 import {
-    inspectLibraryManager
-} from './library-check.js';
+    createInsertion
+} from './insertion.js';
 
 const KEY = 'ruru_folio_library_v1';
 
@@ -249,6 +249,18 @@ export function createLibrary(options) {
     root.append(header, searchBox, list);
 
     itemsArea.before(root);
+
+const insertion = createInsertion({
+    ...options,
+    readLibrary: read,
+    commitLibrary: commit,
+    openPanel,
+    closePanel: close,
+    field,
+    selectField,
+    footer
+});
+
 
     function close() {
         panel?.remove();
@@ -946,7 +958,18 @@ export function createLibrary(options) {
             () => itemMenu(item)
         );
 
-        row.append(name, edit, menu);
+        const insert = button(
+    'fl-icon fl-insert',
+    'fa-plus',
+    '插入到预设'
+);
+
+insert.addEventListener('click', () => {
+    insertion.insertItem(item);
+});
+
+row.append(name, edit, menu, insert);
+
 
         return row;
     }
@@ -1070,7 +1093,18 @@ export function createLibrary(options) {
                 () => groupMenu(group)
             );
 
-            row.append(label, menu);
+            const insert = button(
+    'fl-icon fl-insert',
+    'fa-plus',
+    '插入整个收藏分组'
+);
+
+insert.addEventListener('click', () => {
+    insertion.insertGroup(group);
+});
+
+row.append(label, menu, insert);
+
 
             list.appendChild(row);
 
@@ -1248,93 +1282,6 @@ export function createLibrary(options) {
     function libraryMenu() {
     const body = openPanel('收藏库管理');
 
-    option(
-        body,
-        '插入接口检测',
-        'fa-stethoscope',
-        () => {
-            try {
-                const report = inspectLibraryManager(
-                    getManager()
-                );
-
-                const result = openPanel(
-                    '收藏库接口检测'
-                );
-
-                const area = field(
-                    result,
-                    '检测结果',
-                    report,
-                    true
-                );
-
-                area.readOnly = true;
-                area.style.height = '45dvh';
-
-                option(
-                    result,
-                    '复制检测结果',
-                    'fa-copy',
-                    async () => {
-                        try {
-                            await navigator.clipboard
-                                .writeText(report);
-
-                            notify('检测结果已复制');
-                        } catch {
-                            area.focus();
-                            area.select();
-
-                            area.setSelectionRange(
-                                0,
-                                report.length
-                            );
-                        }
-                    }
-                );
-
-                option(
-                    result,
-                    '下载检测文件',
-                    'fa-download',
-                    () => {
-                        const blob = new Blob(
-                            [report],
-                            {
-                                type: 'text/plain;charset=utf-8'
-                            }
-                        );
-
-                        const url =
-                            URL.createObjectURL(blob);
-
-                        const link =
-                            document.createElement('a');
-
-                        link.href = url;
-
-                        link.download =
-                            'Folio-library-check.txt';
-
-                        document.body.appendChild(link);
-
-                        link.click();
-                        link.remove();
-
-                        window.setTimeout(
-                            () => URL.revokeObjectURL(url),
-                            30000
-                        );
-                    }
-                );
-
-            } catch (error) {
-                notify(error.message);
-            }
-        }
-    );
-
 
         option(
             body,
@@ -1452,15 +1399,26 @@ export function createLibrary(options) {
             onStorage
         );
 
-        stylesheet.remove();
-        root.remove();
+        insertion.dispose();
+
+stylesheet.remove();
+root.remove();
+
     }
 
     render();
 
     return {
-        capture,
-        close,
-        dispose
-    };
+    capture,
+    close,
+    dispose,
+
+    insertAt(prompt, side) {
+        insertion.choose({
+            type: side,
+            id: prompt.id
+        });
+    }
+};
+
 }
