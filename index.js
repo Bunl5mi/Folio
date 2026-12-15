@@ -1644,6 +1644,26 @@ tools = modules[7].createTools({
     toolbar: find('.folio-toolbar'),
     itemsArea,
 
+    buildInsertionModel: groupModule.buildModel,
+
+    setInsertionBusy(value) {
+        sortingBusy = value;
+
+        host.classList.toggle(
+            'folio-inserting',
+            value
+        );
+
+        if (value) {
+            revision++;
+
+            window.clearTimeout(timer);
+        } else {
+            pendingRefresh = false;
+        }
+    },
+
+
     getManager: manager,
     getPreset: presetName,
     getModel: () => current,
