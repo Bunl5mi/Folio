@@ -1581,6 +1581,8 @@ generation = modules[4].createGeneration({
 generation.attach(manager());
 
 management = modules[6].createManagement({
+    toolbar: find('.folio-toolbar'),
+
     getPreset: presetName,
 
     getModel: () => current,
