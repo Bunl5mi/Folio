@@ -1596,9 +1596,17 @@ management = modules[6].createManagement({
         generation.enabled(preset, group),
 
     refresh() {
-        lastSignature = '';
-        scheduleSync(0);
-    },
+    if (destroyed) return;
+
+    lastSignature = '';
+
+    window.clearTimeout(timer);
+
+    const ticket = ++revision;
+
+    sync(ticket);
+},
+
 
     notify(text) {
         if (window.toastr?.warning) {
