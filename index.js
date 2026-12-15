@@ -714,6 +714,12 @@ bar.append(header, toggle);
 
 drag?.addGroupHandle(bar, group);
 
+management?.addGroupMenu(
+    bar,
+    header,
+    group
+);
+
 
 
         const body = create(
@@ -1104,6 +1110,8 @@ function updateExistingModel(next) {
     if (destroyed) return;
 
     drag?.cancel();
+management?.close();
+
 
 
     operationRevision++;
@@ -1290,6 +1298,8 @@ function updateExistingModel(next) {
 
 let generation = null;
 let drag = null;
+let management = null;
+
 let sortingBusy = false;
 
 
@@ -1334,6 +1344,8 @@ let sortingBusy = false;
     actions?.dispose();
 generation?.dispose();
 drag?.dispose();
+management?.dispose();
+
 
 
 
@@ -1384,7 +1396,8 @@ drag?.dispose();
     import('./groups.js?v=0.2.0'),
     import('./actions.js?v=0.3.2'),
     import('./generation.js'),
-import('./drag.js')
+import('./drag.js'),
+import('./management.js')
 
 ]);
 
@@ -1402,6 +1415,34 @@ generation = modules[4].createGeneration({
 });
 
 generation.attach(manager());
+
+management = modules[6].createManagement({
+    getPreset: presetName,
+
+    getModel: () => current,
+
+    isBusy: () =>
+        destroyed ||
+        operationBusy ||
+        sortingBusy,
+
+    groupEnabled: (preset, group) =>
+        generation.enabled(preset, group),
+
+    refresh() {
+        lastSignature = '';
+        scheduleSync(0);
+    },
+
+    notify(text) {
+        if (window.toastr?.warning) {
+            window.toastr.warning(text);
+        } else {
+            setWarning(text);
+        }
+    }
+});
+
 drag = modules[5].createDrag({
     root: itemsArea,
     getManager: manager,
