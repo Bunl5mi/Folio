@@ -1,0 +1,505 @@
+/* 收藏库 */
+
+#folio-preset-root .folio-library,
+#folio-preset-root .fl-overlay {
+    --fl-soft: color-mix(
+        in srgb,
+        currentColor 5%,
+        transparent
+    );
+
+    --fl-active: color-mix(
+        in srgb,
+        currentColor 9%,
+        transparent
+    );
+
+    --fl-line: color-mix(
+        in srgb,
+        currentColor 10%,
+        transparent
+    );
+
+    color: inherit;
+    font-family: inherit;
+    text-shadow: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#folio-preset-root .folio-library {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 4px 0 10px;
+    padding: 0;
+    border-top: .5px solid var(--fl-line);
+    border-bottom: .5px solid var(--fl-line);
+}
+
+#folio-preset-root .folio-library *,
+#folio-preset-root .fl-overlay * {
+    box-sizing: border-box;
+}
+
+#folio-preset-root .folio-library [hidden],
+#folio-preset-root .fl-overlay [hidden] {
+    display: none !important;
+}
+
+#folio-preset-root :is(
+    .folio-library,
+    .fl-overlay
+) button {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
+    text-shadow: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#folio-preset-root :is(
+    .folio-library,
+    .fl-overlay
+) button:active {
+    opacity: .45;
+}
+
+#folio-preset-root .fl-header {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 9px 0 13px;
+}
+
+#folio-preset-root .folio-library .fl-heading {
+    flex: 1;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+    min-height: 46px;
+    font-weight: 550;
+    font-size: 14px;
+    text-align: left;
+}
+
+#folio-preset-root .fl-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#folio-preset-root .fl-heading .fa-bookmark {
+    flex-shrink: 0;
+    font-size: 13px;
+    opacity: .7;
+}
+
+#folio-preset-root .folio-library .fa-chevron-right {
+    flex-shrink: 0;
+    font-size: 11px;
+    opacity: .55;
+    transition: transform .18s ease;
+}
+
+#folio-preset-root
+.folio-library .fa-chevron-right.fl-open {
+    transform: rotate(90deg);
+}
+
+#folio-preset-root .fl-count {
+    flex-shrink: 0;
+    margin-left: -5px;
+    font-size: 10.5px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: .46;
+}
+
+#folio-preset-root :is(
+    .folio-library,
+    .fl-overlay
+) .fl-icon {
+    flex: 0 0 30px;
+    width: 30px;
+    height: 40px;
+    font-size: 13px;
+    opacity: .58;
+}
+
+#folio-preset-root .fl-list {
+    width: 100%;
+    max-height: 48dvh;
+    padding-bottom: 7px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    -webkit-overflow-scrolling: touch;
+}
+
+#folio-preset-root .fl-row,
+#folio-preset-root .fl-group-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+    padding: 0 10px 0 28px;
+}
+
+#folio-preset-root .fl-group-row {
+    padding-left: 21px;
+    min-height: 42px;
+}
+
+#folio-preset-root
+.folio-library .fl-group-label {
+    flex: 1;
+    min-width: 0;
+    min-height: 42px;
+    justify-content: flex-start;
+    gap: 9px;
+    font-size: 13.5px;
+    font-weight: 550;
+    text-align: left;
+}
+
+#folio-preset-root .fl-group-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fl-row.fl-member {
+    padding-left: 44px;
+}
+
+#folio-preset-root
+.folio-library .fl-item-name {
+    flex: 1;
+    justify-content: flex-start;
+    min-width: 0;
+    min-height: 43px;
+    padding: 8px 0;
+    font-size: 13.5px;
+    font-weight: 400;
+    text-align: left;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fl-row .fl-icon {
+    font-size: 12px;
+    opacity: .48;
+}
+
+#folio-preset-root .fl-empty {
+    padding: 24px 12px 30px;
+    text-align: center;
+    font-size: 12px;
+    opacity: .45;
+}
+
+#folio-preset-root .fl-search {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    min-height: 42px;
+    margin: 3px 10px 8px;
+    padding: 0 6px 0 12px;
+    background: var(--fl-soft);
+}
+
+#folio-preset-root
+.fl-search > .fa-magnifying-glass {
+    font-size: 12px;
+    opacity: .45;
+}
+
+#folio-preset-root .fl-search input {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 42px;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+    font-family: inherit;
+    font-size: 16px;
+}
+
+#folio-preset-root .fl-search input::placeholder {
+    font-size: 13px;
+    color: inherit;
+    opacity: .4;
+}
+
+/* 收藏编辑面板 */
+
+#folio-preset-root .fl-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483645;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    background: rgb(0 0 0 / 24%);
+    color: var(--SmartThemeBodyColor, CanvasText);
+    font-size: 14px;
+    overscroll-behavior: contain;
+}
+
+#folio-preset-root .fl-sheet {
+    display: flex;
+    flex-direction: column;
+    width: min(100%, 540px);
+    max-height: 85dvh;
+    padding:
+        9px
+        18px
+        max(15px, env(safe-area-inset-bottom));
+    background: var(
+        --SmartThemeBlurTintColor,
+        Canvas
+    );
+    border: 0;
+    border-radius: 16px 16px 0 0;
+    overflow: hidden;
+    box-shadow: 0 -8px 40px #00000018;
+    backdrop-filter: blur(36px);
+    -webkit-backdrop-filter: blur(36px);
+    animation: fl-open-sheet .2s ease;
+}
+
+#folio-preset-root .fl-grip {
+    flex-shrink: 0;
+    width: 34px;
+    height: 3px;
+    margin: 0 auto 9px;
+    border-radius: 99px;
+    background: currentColor;
+    opacity: .18;
+}
+
+#folio-preset-root .fl-sheet-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: 14px;
+    min-height: 44px;
+    margin-bottom: 9px;
+}
+
+#folio-preset-root .fl-sheet-header strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 18px;
+    font-weight: 650;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root
+.fl-overlay .fl-sheet-header .fl-icon {
+    font-size: 17px;
+}
+
+#folio-preset-root .fl-sheet-body {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+
+#folio-preset-root .fl-overlay .fl-field {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    gap: 7px;
+    width: 100%;
+    min-width: 0;
+    margin: 0 0 15px;
+    padding: 0;
+}
+
+#folio-preset-root .fl-field > span {
+    font-size: 12px;
+    font-weight: 450;
+    opacity: .65;
+}
+
+#folio-preset-root .fl-field input,
+#folio-preset-root .fl-field textarea,
+#folio-preset-root .fl-field select {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 43px;
+    margin: 0;
+    padding: 10px 13px;
+    background-color: var(--fl-soft);
+    background-image: none !important;
+    background-repeat: no-repeat !important;
+    color: inherit;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    line-height: 1.6;
+    text-shadow: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+}
+
+#folio-preset-root .fl-field select {
+    font-size: 14px;
+}
+
+#folio-preset-root .fl-field textarea {
+    display: block;
+    height: 24dvh;
+    min-height: 145px;
+    resize: vertical;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    overscroll-behavior: contain;
+}
+
+#folio-preset-root .fl-field input::placeholder,
+#folio-preset-root .fl-field textarea::placeholder {
+    color: inherit;
+    font-size: 13px;
+    opacity: .4;
+}
+
+#folio-preset-root .fl-overlay .fl-option {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    gap: 15px;
+    width: 100%;
+    min-height: 47px;
+    padding: 10px 7px;
+    font-size: 14px;
+    font-weight: 400;
+    text-align: left;
+}
+
+#folio-preset-root .fl-option > .fa-solid {
+    flex: 0 0 18px;
+    width: 18px;
+    font-size: 13px;
+    opacity: .6;
+    text-align: center;
+}
+
+#folio-preset-root
+.fl-overlay .fl-option.fl-danger {
+    color: #c37373;
+}
+
+#folio-preset-root .fl-notice {
+    flex-shrink: 0;
+    padding: 6px 3px 12px;
+    font-size: 12px;
+    line-height: 1.7;
+    opacity: .58;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fl-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+    gap: 12px;
+    padding: 10px 0 2px;
+}
+
+#folio-preset-root .fl-footer button {
+    min-height: 43px;
+    min-width: 82px;
+    padding: 8px 15px;
+    font-size: 13px;
+}
+
+#folio-preset-root .fl-footer .fl-cancel {
+    opacity: .5;
+}
+
+#folio-preset-root .fl-footer .fl-save {
+    background: var(--fl-active);
+    font-weight: 550;
+}
+
+@keyframes fl-open-sheet {
+    from {
+        transform: translateY(22px);
+        opacity: .3;
+    }
+
+    to {
+        transform: translateY(0);
+        opacity: 1;
+    }
+}
+
+@media (max-width: 390px) {
+    #folio-preset-root .fl-header {
+        padding-left: 10px;
+        padding-right: 6px;
+    }
+
+    #folio-preset-root .fl-sheet {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    #folio-preset-root .fl-row.fl-member {
+        padding-left: 36px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #folio-preset-root .fl-sheet {
+        animation: none;
+    }
+}
