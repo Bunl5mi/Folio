@@ -54,43 +54,84 @@ export function getPromptActions(row) {
     };
 }
 
-export function getPromptType(prompt, row) {
+export function getPromptDecorations(row) {
     const cell = row?.querySelector(
         '.completion_prompt_manager_prompt_name'
     );
 
-    if (cell?.querySelector('.fa-syringe')) {
-        return 'injection';
+    const result = {
+        leading: [],
+        trailing: []
+    };
+
+    if (!cell) return result;
+
+    const nodes = cell.querySelectorAll(
+        '.fa-solid, .fa-regular, .fa-brands, ' +
+        '.fa, .fas, .far, .fab, ' +
+        '.prompt-manager-injection-depth'
+    );
+
+    for (const node of nodes) {
+        if (
+            node.parentElement !== cell &&
+            node.parentElement?.closest(
+                '.fa-solid, .fa-regular, .fa-brands, ' +
+                '.fa, .fas, .far, .fab'
+            )
+        ) continue;
+
+        if (
+            node.classList.contains(
+                'prompt-manager-injection-depth'
+            )
+        ) {
+            result.trailing.push({
+                kind: 'depth',
+                text: node.textContent.trim(),
+                title: node.getAttribute('title') || ''
+            });
+
+            continue;
+        }
+
+        const classes = [...node.classList].filter(
+            name =>
+                /^(fa|fas|far|fab|fal|fat|fad|fa-[\w-]+)$/.test(name)
+        );
+
+        if (!classes.length) continue;
+
+        const role = node.getAttribute('data-role');
+
+        const overridden = node.classList.contains(
+            'prompt-manager-overridden'
+        );
+
+        const icon = {
+            kind: 'icon',
+            classes,
+            title: node.getAttribute('title') || '',
+            role: role || '',
+            overridden
+        };
+
+        if (
+            role ||
+            overridden ||
+            classes.includes('fa-robot') ||
+            classes.includes('fa-user') ||
+            classes.includes('fa-address-card')
+        ) {
+            result.trailing.push(icon);
+        } else {
+            result.leading.push(icon);
+        }
     }
 
-    if (
-        prompt?.marker ||
-        cell?.querySelector('.fa-thumb-tack')
-    ) {
-        return 'marker';
-    }
-
-    if (
-        prompt?.system_prompt &&
-        prompt?.forbid_overrides
-    ) {
-        return 'important';
-    }
-
-    if (prompt?.system_prompt) {
-        return 'system';
-    }
-
-    if (prompt?.role === 'assistant') {
-        return 'assistant';
-    }
-
-    if (prompt?.role === 'user') {
-        return 'user';
-    }
-
-    return 'normal';
+    return result;
 }
+
 
 function getState(pm, id) {
     if (
