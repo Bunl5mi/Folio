@@ -118,7 +118,7 @@ function validateRecord(record) {
                         typeof value !== 'string'
                     )
                 ) {
-                    throw new Error('成员归属异常');
+                    throw new Error('条目归属异常');
                 }
             } else if (key === 'names') {
                 if (
@@ -411,7 +411,7 @@ const searchBar = searchModule.searchBar;
                     create(
                         'div',
                         'folio-tool-notice',
-                        '原分组将因没有成员而隐藏'
+                        '原分组将因没有条目而隐藏'
                     )
                 );
             }
@@ -1040,11 +1040,87 @@ function updateGroupTokens(group, bar) {
         );
 
         addItem(
-            node,
-            '导入个人分组',
-            'fa-file-import',
-            () => importBackup(node)
-        );
+    node,
+    '导入个人分组',
+    'fa-file-import',
+    () => importBackup(node)
+);
+
+addItem(
+    node,
+    '删除接口检测',
+    'fa-stethoscope',
+    async () => {
+        const pm = getManager();
+
+        if (!pm) {
+            notify('原生管理器尚未就绪');
+            return;
+        }
+
+        const names = [
+            'detachPrompt',
+            'handleDeletePrompt',
+            'isPromptDeletionAllowed',
+            'isPromptEditAllowed',
+            'getPromptOrderEntry',
+            'getPromptsForCharacter',
+            'renderNowAndRefresh'
+        ];
+
+        const sections = [];
+
+        for (const name of names) {
+            const method = pm[name];
+
+            if (typeof method !== 'function') {
+                continue;
+            }
+
+            sections.push(
+                `--- ${name} ---`,
+                Function.prototype.toString.call(
+                    method
+                ),
+                ''
+            );
+        }
+
+        const report = sections.join('\n');
+
+        try {
+            await navigator.clipboard.writeText(
+                report
+            );
+
+            closeMenu();
+
+            notify('删除接口检测结果已复制');
+
+        } catch {
+            node.replaceChildren();
+
+            const area = create(
+                'textarea',
+                'folio-copy-area'
+            );
+
+            area.value = report;
+            area.readOnly = true;
+
+            node.appendChild(area);
+
+            area.focus();
+            area.select();
+
+            area.setSelectionRange(
+                0,
+                report.length
+            );
+        }
+    }
+);
+
     });
 
     function outside(event) {
