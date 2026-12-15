@@ -152,15 +152,14 @@ let pendingRefresh = false;
         foldButton.hidden = !current.groups.length;
         viewButton.textContent = '原生条目';
 
-        const disabled = current.groups.filter(
-            group => !group.enabled
-        ).length;
+        if (!generation?.ready) {
+    setWarning('分组过滤接口未连接');
+} else if (generation.error) {
+    setWarning(generation.error);
+} else {
+    setWarning('');
+}
 
-        setWarning(
-    disabled
-        ? `${disabled} 个分组原设为关闭，Folio 尚未接管生成。`
-        : ''
-);
 
     }
 
@@ -603,15 +602,113 @@ for (const info of decorations.trailing) {
 
         header.append(arrow, name, count);
 
-        if (!group.enabled) {
-            header.appendChild(
-                create(
-                    'span',
-                    'folio-off-label',
-                    '原设关闭'
-                )
-            );
-        }
+const bar = create(
+    'div',
+    'folio-group-bar'
+);
+
+const preset = current.preset;
+
+const toggle = create(
+    'button',
+    'folio-switch folio-group-switch'
+);
+
+toggle.type = 'button';
+
+toggle.setAttribute('role', 'switch');
+
+const track = create(
+    'span',
+    'folio-switch-track'
+);
+
+const thumb = create(
+    'span',
+    'folio-switch-thumb'
+);
+
+track.appendChild(thumb);
+toggle.appendChild(track);
+
+function refreshGroupSwitch() {
+    const available = Boolean(generation?.ready);
+
+    toggle.disabled = !available;
+
+    try {
+        const enabled = generation
+            ? generation.enabled(preset, group)
+            : group.enabled;
+
+        toggle.setAttribute(
+            'aria-checked',
+            String(enabled)
+        );
+
+        toggle.setAttribute(
+            'aria-label',
+            `${enabled ? '关闭' : '开启'}分组：${group.name}`
+        );
+
+        toggle.title = enabled
+            ? '关闭分组'
+            : '开启分组';
+
+        wrapper.classList.toggle(
+            'folio-group-disabled',
+            !enabled
+        );
+
+    } catch (error) {
+        toggle.disabled = true;
+        setWarning(error.message);
+    }
+}
+
+toggle.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (
+        destroyed ||
+        operationBusy ||
+        !generation?.ready ||
+        !current ||
+        current.preset !== preset ||
+        presetName() !== preset
+    ) {
+        setWarning('请等待当前预设同步完成');
+        return;
+    }
+
+    try {
+        const next = !generation.enabled(
+            preset,
+            group
+        );
+
+        generation.setEnabled(
+            preset,
+            group,
+            next
+        );
+
+        refreshGroupSwitch();
+
+        setWarning('');
+
+    } catch (error) {
+        setWarning(
+            '分组状态保存失败：' + error.message
+        );
+    }
+});
+
+refreshGroupSwitch();
+
+bar.append(header, toggle);
+
 
         const body = create(
             'div',
@@ -664,7 +761,7 @@ for (const info of decorations.trailing) {
             refreshFoldButton();
         });
 
-        wrapper.append(header, body);
+        wrapper.append(bar, body);
 
         applyFold();
 
@@ -703,7 +800,12 @@ for (const info of decorations.trailing) {
     }
 
     function readModel() {
-        const pm = manager();
+    const pm = manager();
+
+    if (pm && generation && !generation.ready) {
+        generation.attach(pm);
+    }
+
 
         if (!pm?.serviceSettings ||
             pm.activeCharacter == null) {
@@ -1176,76 +1278,7 @@ function updateExistingModel(next) {
     }
 
 
-const inspectButton = create(
-    'button',
-    'folio-inspect-native',
-    '复制接口'
-);
-
-inspectButton.type = 'button';
-
-find('.folio-toolbar').appendChild(inspectButton);
-
-inspectButton.addEventListener('click', async () => {
-    const pm = manager();
-
-    if (!pm) {
-        setWarning('请先等待预设读取完成');
-        return;
-    }
-
-    const names = [
-        'getPromptCollection',
-        'isPromptDisabledForActiveCharacter',
-        'getPromptOrderForCharacter',
-        'getPromptOrderEntry',
-        'getPromptById'
-    ];
-
-    const text = names.map(name => {
-        const fn = pm[name];
-
-        if (typeof fn !== 'function') {
-            return name + ': unavailable';
-        }
-
-        return name + '\n' +
-            Function.prototype.toString.call(fn);
-    }).join('\n\n');
-
-    try {
-        await navigator.clipboard.writeText(text);
-
-        inspectButton.textContent = '已复制';
-
-        setTimeout(() => {
-            inspectButton.textContent = '复制接口';
-        }, 1800);
-
-    } catch {
-        let area = host.querySelector(
-            '.folio-inspect-output'
-        );
-
-        if (!area) {
-            area = create(
-                'textarea',
-                'folio-inspect-output'
-            );
-
-            area.readOnly = true;
-            area.style.width = '100%';
-            area.style.height = '250px';
-            area.style.fontSize = '16px';
-
-            warning.after(area);
-        }
-
-        area.value = text;
-        area.focus();
-        area.select();
-    }
-});
+let generation = null;
 
     viewButton.addEventListener('click', () => {
         if (!current) return;
@@ -1285,6 +1318,8 @@ inspectButton.addEventListener('click', async () => {
     operationRevision++;
 
     actions?.dispose();
+generation?.dispose();
+
 
     operationBusy = false;
     pendingRefresh = false;
@@ -1331,8 +1366,10 @@ inspectButton.addEventListener('click', async () => {
     import('../../../openai.js'),
     import('../../../../script.js'),
     import('./groups.js?v=0.2.0'),
-    import('./actions.js?v=0.3.2')
+    import('./actions.js?v=0.3.2'),
+    import('./generation.js')
 ]);
+
 
 if (destroyed) return;
 
@@ -1340,6 +1377,14 @@ managerModule = modules[0];
 mainModule = modules[1];
 groupModule = modules[2];
 actionModule = modules[3];
+
+generation = modules[4].createGeneration({
+    getPreset: presetName,
+    buildModel: groupModule.buildModel
+});
+
+generation.attach(manager());
+
 
 actions = actionModule.createActions({
     getManager: manager,
