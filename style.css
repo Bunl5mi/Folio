@@ -11,6 +11,43 @@
         transparent
     );
 
+    --folio-icon-opacity: .5;
+    --folio-count-opacity: .48;
+    --folio-disabled-opacity: .42;
+
+    --folio-group-height: 47px;
+    --folio-group-size: 14px;
+    --folio-group-weight: 650;
+    --folio-arrow-size: 12px;
+
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "SF Pro Text",
+        "PingFang SC",
+        sans-serif;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: 0;
+    text-shadow: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+
+    --folio-pressed: color-mix(
+        in srgb,
+        currentColor 9%,
+        transparent
+    );
+
     --folio-icon-opacity: .56;
     --folio-count-opacity: .48;
     --folio-disabled-opacity: .42;
@@ -176,8 +213,8 @@
     justify-content: flex-start;
     width: 100%;
     min-height: var(--folio-group-height);
-    padding: 7px 13px 7px 10px;
-    gap: 10px;
+    padding: 7px 13px 7px 12px;
+    gap: 8px;
     color: inherit;
     background: var(--folio-soft);
     border: 0;
@@ -185,6 +222,7 @@
     text-align: left;
     transition: background-color .16s ease;
 }
+
 
 
 #folio-preset-root .folio-group-heading:active {
@@ -236,12 +274,15 @@
 #folio-preset-root .folio-group-name {
     flex: 1;
     min-width: 0;
-    font-size: 15px;
-    font-weight: 600;
-    line-height: 1.55;
-    letter-spacing: .15px;
+    color: inherit;
+    font-family: inherit;
+    font-size: var(--folio-group-size);
+    font-weight: var(--folio-group-weight);
+    line-height: 1.5;
+    letter-spacing: .1px;
     overflow-wrap: anywhere;
 }
+
 
 #folio-preset-root .folio-group-count {
     flex-shrink: 0;
@@ -349,6 +390,10 @@
 }
 
 @media (max-width: 390px) {
+    #folio-preset-root {
+        --folio-group-size: 13.5px;
+    }
+
     #folio-preset-root .folio-toolbar {
         gap: 9px;
     }
@@ -362,10 +407,6 @@
         padding-right: 11px;
     }
 
-    #folio-preset-root .folio-group-name {
-        font-size: 14px;
-    }
-
     #folio-preset-root .folio-member {
         padding-left: 25px;
     }
@@ -374,6 +415,7 @@
         font-size: 13px;
     }
 }
+
 
 @media (prefers-reduced-motion: reduce) {
     #folio-preset-root *,
