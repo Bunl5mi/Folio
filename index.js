@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '0.3.1';
+    const VERSION = '0.3.2';
     const INSTANCE = '__ruruFolioExtension';
 
     const LIST = '#completion_prompt_manager_list';
@@ -186,62 +186,61 @@ let pendingRefresh = false;
         foldButton.textContent =
             all ? '全部展开' : '全部收起';
     }
+function nativeIcon(info) {
+    if (info.kind === 'depth') {
+        const depth = create(
+            'small',
+            'folio-injection-depth ' +
+            'prompt-manager-injection-depth',
+            info.text
+        );
 
-function makeIcon(type) {
-    const paths = {
-        edit: `
-            <path d="M14.5 5.5l4 4"/>
-            <path d="M4 20l4.5-1L20 7.5a2.83 2.83 0 0 0-4-4L4.5 15Z"/>
-        `,
-        marker: `
-            <path d="M8 4h8"/>
-            <path d="M9 4v6l-3 4v1h12v-1l-3-4V4"/>
-            <path d="M12 15v5"/>
-        `,
-        important: `
-            <path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9Z"/>
-        `,
-        system: `
-            <rect x="4" y="4" width="16" height="16" rx="3"/>
-            <path d="M8 9h8M8 13h5"/>
-        `,
-        injection: `
-            <path d="m14 4 6 6M17 7l3-3M12 6l6 6-8 8H4v-6Z"/>
-            <path d="m8 10 6 6M4 20l-1 1"/>
-        `,
-        assistant: `
-            <rect x="4" y="7" width="16" height="13" rx="4"/>
-            <path d="M12 3v4M9 12v2M15 12v2"/>
-        `,
-        user: `
-            <circle cx="12" cy="8" r="4"/>
-            <path d="M4 21a8 8 0 0 1 16 0"/>
-        `,
-        normal: `
-            <path d="M12 5v14M5.9 8.5l12.2 7M5.9 15.5l12.2-7"/>
-        `
-    };
+        if (info.title) {
+            depth.title = info.title;
+        }
 
-    const node = create(
+        return depth;
+    }
+
+    const icon = create(
         'span',
-        'folio-icon'
+        'folio-native-icon'
     );
 
-    node.innerHTML = `
-        <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true">
-            ${paths[type] || paths.normal}
-        </svg>
-    `;
+    for (const name of info.classes || []) {
+        icon.classList.add(name);
+    }
 
-    return node;
+    if (info.title) {
+        icon.title = info.title;
+    }
+
+    if (info.role) {
+        icon.dataset.role = info.role;
+    }
+
+    if (info.overridden) {
+        icon.classList.add(
+            'prompt-manager-overridden'
+        );
+    }
+
+    icon.setAttribute('aria-hidden', 'true');
+
+    return icon;
 }
+
+function nativeEditIcon() {
+    const icon = create(
+        'span',
+        'folio-native-icon fa-solid fa-pencil'
+    );
+
+    icon.setAttribute('aria-hidden', 'true');
+
+    return icon;
+}
+
 
 function updatePromptDisplay(row, prompt) {
     row.classList.toggle(
@@ -426,27 +425,37 @@ function promptRow(
 
     row.dataset.promptId = prompt.id;
 
-    const type = makeIcon(prompt.type);
+    const decorations = prompt.decorations || {
+    leading: [],
+    trailing: []
+};
 
-    type.classList.add('folio-prompt-type');
+const type = create(
+    'span',
+    'folio-prompt-type'
+);
 
-    const labels = {
-        marker: '原生标记',
-        important: '重要系统提示词',
-        system: '系统提示词',
-        injection: '注入提示词',
-        assistant: '助手提示词',
-        user: '用户提示词',
-        normal: '普通提示词'
-    };
+for (const info of decorations.leading) {
+    type.appendChild(nativeIcon(info));
+}
 
-    type.title = labels[prompt.type] || '';
+const name = create(
+    'span',
+    'folio-prompt-name'
+);
 
-    const name = create(
-        'span',
-        'folio-prompt-name',
-        prompt.name
-    );
+const text = create(
+    'span',
+    'folio-prompt-text',
+    prompt.name
+);
+
+name.appendChild(text);
+
+for (const info of decorations.trailing) {
+    name.appendChild(nativeIcon(info));
+}
+
 
     const controls = create(
         'div',
@@ -468,7 +477,7 @@ function promptRow(
             `编辑：${prompt.name}`
         );
 
-        edit.appendChild(makeIcon('edit'));
+        edit.appendChild(nativeEditIcon());
 
         edit.addEventListener('click', event => {
             event.preventDefault();
@@ -767,10 +776,10 @@ return {
 
     canEdit: controls.canEdit,
     canToggle: controls.canToggle,
-    type: actionModule.getPromptType(
-        source,
-        rows[index]
-    )
+    decorations: actionModule.getPromptDecorations(
+    rows[index]
+)
+
 };
 
         });
@@ -782,16 +791,16 @@ return {
         );
     }
 
-function modelLayout(model) {
-    function describe(prompt) {
-        return [
-            prompt.id,
-            prompt.name,
-            prompt.type,
-            prompt.canEdit,
-            prompt.canToggle
-        ];
-    }
+function describe(prompt) {
+    return [
+        prompt.id,
+        prompt.name,
+        prompt.decorations,
+        prompt.canEdit,
+        prompt.canToggle
+    ];
+}
+
 
     return JSON.stringify([
         model.preset,
@@ -1249,7 +1258,7 @@ function updateExistingModel(next) {
     import('../../../openai.js'),
     import('../../../../script.js'),
     import('./groups.js?v=0.2.0'),
-    import('./actions.js?v=0.3.0')
+    import('./actions.js?v=0.3.2')
 ]);
 
 if (destroyed) return;
