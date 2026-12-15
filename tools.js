@@ -1,5 +1,7 @@
 import { createLibrary } from './library.js';
 import { createSearch } from './search.js';
+import { createRemoval } from './removal.js';
+
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
@@ -194,6 +196,8 @@ export function createTools(options) {
     
 
 const library = createLibrary(options);
+const removal = createRemoval(options);
+
 
 
     const searchButton = button(
@@ -682,21 +686,87 @@ addItem(
 
 
             if (group) {
-                addItem(
-                    node,
-                    '移出当前分组',
-                    'fa-link-slash',
-                    () => confirmMove(
-                        node,
-                        model,
-                        prompt,
-                        group,
-                        null
-                    )
-                );
+    addItem(
+        node,
+        '移出当前分组',
+        'fa-folder-minus',
+        () => confirmMove(
+            node,
+            model,
+            prompt,
+            group,
+            null
+        )
+    );
+}
+
+const nativeSource = getManager()
+    ?.getPromptById(prompt.id);
+
+const nativeRow = [
+    ...document.querySelectorAll(
+        '#completion_prompt_manager_list > ' +
+        '.completion_prompt_manager_prompt'
+    )
+].find(item =>
+    item.getAttribute(
+        'data-pm-identifier'
+    ) === prompt.id
+);
+
+const detachAction = nativeRow?.querySelector(
+    '.prompt-manager-detach-action'
+);
+
+if (
+    detachAction &&
+    !detachAction.matches(':disabled') &&
+    !detachAction.classList.contains('disabled') &&
+    detachAction.getAttribute('aria-disabled') !== 'true' &&
+    !detachAction.closest('[hidden]')
+) {
+    const detachButton = addItem(
+        node,
+        '解除链接',
+        'fa-link-slash',
+        () => {
+            if (!valid(model)) return;
+
+            closeMenu();
+
+            removal.detach(prompt);
+        }
+    );
+
+    detachButton.style.borderTop =
+        '1px solid color-mix(in srgb, currentColor 10%, transparent)';
+
+    if (
+        nativeSource &&
+        !nativeSource.marker &&
+        !nativeSource.readOnly &&
+        nativeSource.system_prompt === false &&
+        getManager().isPromptDeletionAllowed(
+            nativeSource
+        ) === true
+    ) {
+        const deleteButton = addItem(
+            node,
+            '删除条目',
+            'fa-trash-can',
+            () => {
+                if (!valid(model)) return;
+
+                closeMenu();
+
+                removal.remove(prompt);
             }
-        });
+        );
+
+        deleteButton.style.color = '#c37373';
     }
+}
+
 
 function updateGroupTokens(group, bar) {
     if (!group || !bar) return;
@@ -1046,81 +1116,6 @@ function updateGroupTokens(group, bar) {
     () => importBackup(node)
 );
 
-addItem(
-    node,
-    '删除接口检测',
-    'fa-stethoscope',
-    async () => {
-        const pm = getManager();
-
-        if (!pm) {
-            notify('原生管理器尚未就绪');
-            return;
-        }
-
-        const names = [
-            'detachPrompt',
-            'handleDeletePrompt',
-            'isPromptDeletionAllowed',
-            'isPromptEditAllowed',
-            'getPromptOrderEntry',
-            'getPromptsForCharacter',
-            'renderNowAndRefresh'
-        ];
-
-        const sections = [];
-
-        for (const name of names) {
-            const method = pm[name];
-
-            if (typeof method !== 'function') {
-                continue;
-            }
-
-            sections.push(
-                `--- ${name} ---`,
-                Function.prototype.toString.call(
-                    method
-                ),
-                ''
-            );
-        }
-
-        const report = sections.join('\n');
-
-        try {
-            await navigator.clipboard.writeText(
-                report
-            );
-
-            closeMenu();
-
-            notify('删除接口检测结果已复制');
-
-        } catch {
-            node.replaceChildren();
-
-            const area = create(
-                'textarea',
-                'folio-copy-area'
-            );
-
-            area.value = report;
-            area.readOnly = true;
-
-            node.appendChild(area);
-
-            area.focus();
-            area.select();
-
-            area.setSelectionRange(
-                0,
-                report.length
-            );
-        }
-    }
-);
-
     });
 
     function outside(event) {
@@ -1153,6 +1148,8 @@ function dispose() {
 
     library.dispose();
 searchModule.dispose();
+removal.dispose();
+
 
 
 
