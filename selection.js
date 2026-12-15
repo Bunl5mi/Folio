@@ -75,7 +75,50 @@ export function createSelection(options) {
     } = options;
 
     let active = null;
-    let disposed = false;
+let disposed = false;
+let scrollMemory = null;
+
+function rememberScroll() {
+    const positions = [];
+
+    let node = toolbar.parentElement;
+
+    while (node) {
+        if (
+            node.scrollHeight > node.clientHeight &&
+            node !== document.body &&
+            node !== document.documentElement
+        ) {
+            positions.push({
+                node,
+                top: node.scrollTop
+            });
+        }
+
+        node = node.parentElement;
+    }
+
+    return positions;
+}
+
+function restoreScroll(positions) {
+    if (!positions) return;
+
+    const apply = () => {
+        for (const item of positions) {
+            if (item.node.isConnected) {
+                item.node.scrollTop = item.top;
+            }
+        }
+    };
+
+    apply();
+
+    requestAnimationFrame(() => {
+        requestAnimationFrame(apply);
+    });
+}
+
 
     const plus = makeButton(
         'folio-create-group'
@@ -100,19 +143,27 @@ export function createSelection(options) {
         toolbar.appendChild(plus);
     }
 
-    function close() {
-        if (!active) return;
+    function close(restore = true) {
+    if (!active) return;
 
-        const current = active;
+    const current = active;
 
-        active = null;
+    active = null;
 
-        if (current.dialog.open) {
-            current.dialog.close();
-        }
+    current.dialog.remove();
 
-        current.dialog.remove();
+    if (
+        restore &&
+        getPreset() === current.preset
+    ) {
+        restoreScroll(scrollMemory);
     }
+
+    if (restore) {
+        scrollMemory = null;
+    }
+}
+
 
     function open(mode = 'create', group = null) {
         if (disposed || isBusy()) return;
@@ -135,9 +186,13 @@ export function createSelection(options) {
             return;
         }
 
-        close();
+        close(false);
 
-        const preset = model.preset;
+if (!scrollMemory) {
+    scrollMemory = rememberScroll();
+}
+
+const preset = model.preset;
 
         let snapshot;
 
@@ -203,9 +258,13 @@ export function createSelection(options) {
         let saving = false;
 
         const dialog = create(
-            'dialog',
-            'folio-selection-dialog'
-        );
+    'div',
+    'folio-selection-dialog'
+);
+
+dialog.setAttribute('role', 'dialog');
+dialog.setAttribute('aria-modal', 'true');
+
 
         const sheet = create(
             'section',
@@ -342,7 +401,13 @@ export function createSelection(options) {
             saveLabels[mode]
         );
 
-        footer.append(cancel, save);
+        const saveNext = makeButton(
+    'folio-selection-next',
+    '保存并继续'
+);
+
+footer.append(cancel, saveNext, save);
+
 
         sheet.append(
             grip,
@@ -358,7 +423,31 @@ export function createSelection(options) {
 
         dialog.appendChild(sheet);
 
-        document.body.appendChild(dialog);
+        const host = toolbar.closest(
+    '#folio-preset-root'
+);
+
+if (!host) {
+    notify('预设页面尚未加载');
+    return;
+}
+
+host.appendChild(dialog);
+
+for (const type of [
+    'click',
+    'pointerdown',
+    'pointerup',
+    'mousedown',
+    'mouseup',
+    'touchstart',
+    'touchend'
+]) {
+    dialog.addEventListener(type, event => {
+        event.stopPropagation();
+    });
+}
+
 
         active = {
             dialog,
@@ -641,7 +730,8 @@ export function createSelection(options) {
             update();
         }
 
-        function submit() {
+        function submit(keepOpen = false) {
+
             if (
                 disposed ||
                 saving ||
@@ -690,7 +780,9 @@ export function createSelection(options) {
             }
 
             saving = true;
-            save.disabled = true;
+save.disabled = true;
+saveNext.disabled = true;
+
 
             try {
                 const current = readStorage();
@@ -777,13 +869,60 @@ export function createSelection(options) {
                     JSON.stringify(data)
                 );
 
-                close();
-                refresh();
+                const memory = scrollMemory;
+const previousPreset = preset;
+const previousGroupId = group?.id;
+
+close(false);
+
+try {
+    refresh();
+
+    restoreScroll(memory);
+
+    if (
+        keepOpen &&
+        !disposed &&
+        getPreset() === previousPreset
+    ) {
+        const latest = getModel();
+
+        if (
+            latest &&
+            latest.preset === previousPreset
+        ) {
+            if (mode === 'create') {
+                open('create');
+            } else {
+                const previousIndex =
+                    model.groups.findIndex(
+                        item =>
+                            item.id === previousGroupId
+                    );
+
+                const nextGroup =
+                    latest.groups[previousIndex + 1] ||
+                    latest.groups[0];
+
+                if (nextGroup) {
+                    open('manage', nextGroup);
+                }
+            }
+        }
+    }
+} finally {
+    if (!active) {
+        scrollMemory = null;
+    }
+}
+
 
             } catch (error) {
                 saving = false;
+saveNext.disabled = false;
 
-                hint.hidden = false;
+hint.hidden = false;
+
                 hint.textContent = error.message;
 
                 save.disabled = false;
@@ -836,7 +975,16 @@ export function createSelection(options) {
         dismiss.addEventListener('click', close);
         cancel.addEventListener('click', close);
 
-        save.addEventListener('click', submit);
+        save.addEventListener('click', () => {
+    submit(false);
+});
+
+saveNext.addEventListener('click', () => {
+    if (!save.disabled) {
+        submit(true);
+    }
+});
+
 
         dialog.addEventListener('cancel', event => {
             event.preventDefault();
@@ -860,23 +1008,17 @@ export function createSelection(options) {
 
         renderList();
 
-        try {
-            dismiss.autofocus = true;
+ dialog.classList.add('folio-selection-open');
 
-            dialog.showModal();
-
-            dismiss.focus({
-                preventScroll: true
-            });
-        } catch {
-            close();
-            notify('当前设备暂不支持选择面板');
-        }
     }
 
-    plus.addEventListener('click', () => {
-        open('create');
-    });
+    plus.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    open('create');
+});
+
 
     function dispose() {
         disposed = true;
