@@ -3,10 +3,10 @@
     "loading_order": 100,
     "requires": [],
     "optional": [],
-    "js": "index.js",
+    "js": "index.js?ver=0.2.0",
     "css": "style.css",
     "author": "兔兔",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "homePage": "",
     "auto_update": false
 }
