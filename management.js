@@ -409,6 +409,57 @@ menuItem(
     }
 );
 
+menuItem(
+    menu,
+    '从收藏库添加',
+    'fa-bookmark',
+    () => {
+        if (!valid(preset, group)) return;
+
+        closeMenu();
+
+        options.toolbar
+            .closest('#folio-preset-root')
+            ?.dispatchEvent(
+                new CustomEvent(
+                    'folio-library-group',
+                    {
+                        detail: {
+                            action: 'insert',
+                            group
+                        }
+                    }
+                )
+            );
+    }
+);
+
+menuItem(
+    menu,
+    '收藏整个分组',
+    'fa-folder-plus',
+    () => {
+        if (!valid(preset, group)) return;
+
+        closeMenu();
+
+        options.toolbar
+            .closest('#folio-preset-root')
+            ?.dispatchEvent(
+                new CustomEvent(
+                    'folio-library-group',
+                    {
+                        detail: {
+                            action: 'capture',
+                            group
+                        }
+                    }
+                )
+            );
+    }
+);
+
+
 
         try {
             const data = readData();
