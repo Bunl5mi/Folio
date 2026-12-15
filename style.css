@@ -5,37 +5,34 @@
         transparent
     );
 
-    --folio-line: color-mix(
+    --folio-pressed: color-mix(
         in srgb,
-        currentColor 10%,
+        currentColor 9%,
         transparent
     );
 
-    --folio-muted: color-mix(
-        in srgb,
-        currentColor 48%,
-        transparent
-    );
+    --folio-icon-opacity: .56;
+    --folio-count-opacity: .48;
+    --folio-disabled-opacity: .42;
+    --folio-group-height: 47px;
+    --folio-arrow-size: 16px;
 
     display: block;
     width: 100%;
     min-width: 0;
     margin: 0;
     padding: 0;
-    color: var(--SmartThemeBodyColor, inherit);
-    font-family:
-        -apple-system,
-        BlinkMacSystemFont,
-        "SF Pro Text",
-        "PingFang SC",
-        sans-serif;
-    font-size: 14px;
-    font-weight: 400;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
     line-height: 1.5;
-    letter-spacing: 0;
-    text-shadow: none;
+    letter-spacing: inherit;
+    text-shadow: inherit;
     -webkit-tap-highlight-color: transparent;
 }
+
 
 #folio-preset-root *,
 #folio-preset-root *::before,
@@ -64,14 +61,16 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    text-shadow: none;
+    text-shadow: inherit;
     font: inherit;
+    letter-spacing: inherit;
     cursor: pointer;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     -webkit-user-select: none;
     user-select: none;
 }
+
 
 #folio-preset-root button:disabled {
     opacity: .3;
@@ -176,7 +175,7 @@
     align-items: center;
     justify-content: flex-start;
     width: 100%;
-    min-height: 47px;
+    min-height: var(--folio-group-height);
     padding: 7px 13px 7px 10px;
     gap: 10px;
     color: inherit;
@@ -184,40 +183,55 @@
     border: 0;
     border-radius: 0;
     text-align: left;
-    transition: background .16s ease;
+    transition: background-color .16s ease;
 }
+
 
 #folio-preset-root .folio-group-heading:active {
-    background: color-mix(
-        in srgb,
-        currentColor 9%,
-        transparent
-    );
+    background: var(--folio-pressed);
 }
 
+
 #folio-preset-root .folio-chevron {
-    display: flex;
-    justify-content: center;
+    display: inline-flex;
     align-items: center;
-    width: 16px;
-    min-width: 16px;
+    justify-content: center;
+    flex: 0 0 var(--folio-arrow-size);
+    width: var(--folio-arrow-size);
     height: 24px;
-    opacity: .48;
+    color: inherit;
+    opacity: var(--folio-icon-opacity);
+    pointer-events: none;
 }
 
 #folio-preset-root .folio-chevron svg {
     display: block;
-    height: 16px;
-    width: 16px;
-    pointer-events: none;
-    transition: transform .2s
+    width: var(--folio-arrow-size);
+    height: var(--folio-arrow-size);
+    flex-shrink: 0;
+    color: inherit;
+    fill: none;
+    stroke: currentColor;
+    overflow: visible;
+    transform: rotate(0deg);
+    transform-origin: center;
+    transition: transform .22s
         cubic-bezier(.22, 1, .36, 1);
+}
+
+#folio-preset-root .folio-chevron path {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 28;
+    stroke-linecap: round;
+    stroke-linejoin: round;
 }
 
 #folio-preset-root .folio-open
 .folio-chevron svg {
     transform: rotate(90deg);
 }
+
 
 #folio-preset-root .folio-group-name {
     flex: 1;
@@ -231,13 +245,15 @@
 
 #folio-preset-root .folio-group-count {
     flex-shrink: 0;
+    color: inherit;
     font-size: 11px;
     font-weight: 450;
     letter-spacing: .4px;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
-    opacity: .46;
+    opacity: var(--folio-count-opacity);
 }
+
 
 #folio-preset-root .folio-off-label {
     flex-shrink: 0;
@@ -317,8 +333,9 @@
 
 #folio-preset-root .folio-disabled
 .folio-prompt-name {
-    opacity: .4;
+    opacity: var(--folio-disabled-opacity);
 }
+
 
 #folio-preset-root .folio-tokens {
     flex-shrink: 0;
