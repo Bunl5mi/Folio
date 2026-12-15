@@ -207,6 +207,7 @@
 }
 
 #folio-preset-root .folio-group-bar {
+    position: relative;
     display: flex;
     align-items: center;
     width: 100%;
@@ -241,6 +242,157 @@ padding: 7px 5px 7px 0;
 #folio-preset-root .folio-group-switch {
     flex-shrink: 0;
 }
+
+#folio-preset-root .folio-group-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 30px;
+    width: 30px;
+    min-width: 30px;
+    height: 40px;
+    padding: 0;
+    color: inherit;
+    font-size: 15px;
+    line-height: 1;
+    opacity: .55;
+    transition: opacity .15s ease;
+}
+
+#folio-preset-root .folio-group-more:active,
+#folio-preset-root
+.folio-group-more[aria-expanded="true"] {
+    opacity: 1;
+}
+
+#folio-preset-root .folio-group-menu {
+    position: absolute;
+    z-index: 100;
+    top: calc(100% - 3px);
+    right: 42px;
+    display: flex;
+    flex-direction: column;
+    width: 158px;
+    max-width: calc(100% - 8px);
+    margin: 0;
+    padding: 5px 0;
+    color: inherit;
+    background-color: var(
+        --SmartThemeBlurTintColor,
+        Canvas
+    );
+    border: .5px solid color-mix(
+        in srgb,
+        currentColor 10%,
+        transparent
+    );
+    border-radius: 0;
+    box-shadow: 0 6px 24px #00000012;
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+}
+
+#folio-preset-root
+.folio-group-menu.folio-menu-above {
+    top: auto;
+    bottom: calc(100% - 3px);
+}
+
+#folio-preset-root .folio-menu-item {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 15px;
+    color: inherit;
+    background: transparent;
+    text-align: left;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 400;
+    line-height: 1.5;
+    white-space: nowrap;
+}
+
+#folio-preset-root .folio-menu-item
+.fa-solid {
+    width: 15px;
+    font-size: 12px;
+    text-align: center;
+    opacity: .65;
+}
+
+#folio-preset-root .folio-menu-item:active {
+    background: var(--folio-pressed);
+}
+
+#folio-preset-root .folio-menu-danger {
+    color: #c37373;
+}
+
+#folio-preset-root .folio-menu-notice {
+    padding: 9px 15px;
+    font-size: 11px;
+    line-height: 1.7;
+    opacity: .65;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-name-editor {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    gap: 3px;
+}
+
+#folio-preset-root .folio-name-input {
+    appearance: none;
+    -webkit-appearance: none;
+    flex: 1;
+    width: 0;
+    min-width: 0;
+    height: 36px;
+    margin: 0;
+    padding: 4px 5px;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    line-height: 1.4;
+    border: 0;
+    border-bottom: 1px solid color-mix(
+        in srgb,
+        currentColor 25%,
+        transparent
+    );
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+}
+
+#folio-preset-root .folio-name-editor button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 29px;
+    width: 29px;
+    height: 40px;
+    font-size: 13px;
+    color: inherit;
+}
+
+#folio-preset-root .folio-name-save {
+    opacity: .85;
+}
+
+#folio-preset-root .folio-name-cancel {
+    opacity: .45;
+}
+
 
 #folio-preset-root .folio-drag-handle {
     display: inline-flex;
