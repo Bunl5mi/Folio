@@ -22,8 +22,9 @@
 
 --folio-prompt-size: 14px;
 --folio-member-size: 13.5px;
---folio-type-size: 15px;
---folio-edit-size: 16px;
+--folio-type-size: 13px;
+--folio-edit-size: 13px;
+
 
 --folio-switch-width: 28px;
 --folio-switch-height: 17px;
@@ -335,32 +336,46 @@
     padding-right: 13px;
 }
 
-#folio-preset-root .folio-icon {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+#folio-preset-root .folio-native-icon {
     flex-shrink: 0;
     color: inherit;
     pointer-events: none;
 }
 
-#folio-preset-root .folio-icon svg {
-    display: block;
-    width: 100%;
-    height: 100%;
+#folio-preset-root .folio-prompt-type {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 16px;
+    gap: 3px;
     color: inherit;
-    fill: none;
-    stroke: currentColor;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    overflow: visible;
+    font-size: var(--folio-type-size);
+    line-height: 1;
+    opacity: .85;
 }
 
-#folio-preset-root .folio-prompt-type {
-    width: var(--folio-type-size);
-    height: var(--folio-type-size);
-    opacity: .55;
+#folio-preset-root .folio-prompt-type:empty {
+    display: none;
 }
+
+#folio-preset-root .folio-prompt-name
+.folio-native-icon {
+    margin-left: 5px;
+    vertical-align: middle;
+    opacity: .72;
+}
+
+#folio-preset-root .folio-injection-depth {
+    display: inline;
+    margin-left: 5px;
+    color: inherit;
+    font-size: .8em;
+    font-weight: 400;
+    white-space: nowrap;
+    opacity: .65;
+}
+
 
 #folio-preset-root .folio-prompt-name {
     flex: 1;
@@ -420,10 +435,12 @@
     transition: opacity .14s ease;
 }
 
-#folio-preset-root .folio-edit .folio-icon {
-    width: var(--folio-edit-size);
-    height: var(--folio-edit-size);
+#folio-preset-root .folio-edit .folio-native-icon {
+    color: inherit;
+    font-size: var(--folio-edit-size);
+    line-height: 1;
 }
+
 
 #folio-preset-root .folio-edit:active {
     opacity: .9;
@@ -525,8 +542,8 @@
         --folio-group-size: 13.5px;
         --folio-prompt-size: 13px;
         --folio-member-size: 13px;
-        --folio-type-size: 14px;
-        --folio-edit-size: 15px;
+        --folio-type-size: 12px;
+        --folio-edit-size: 12px;
     }
 
     #folio-preset-root .folio-toolbar {
