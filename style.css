@@ -144,7 +144,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    flex-shrink: 0;
+    flex: 0 0 30px;
     width: 30px;
     min-width: 30px;
     height: 40px;
@@ -167,13 +167,13 @@
 
     --selection-active: color-mix(
         in srgb,
-        currentColor 8%,
+        currentColor 9%,
         transparent
     );
 
     --selection-line: color-mix(
         in srgb,
-        currentColor 10%,
+        currentColor 12%,
         transparent
     );
 
@@ -185,8 +185,8 @@
     justify-content: center;
     width: 100%;
     height: 100dvh;
-    margin: 0;
     padding: 0;
+    margin: 0;
     border: 0;
     background: rgb(0 0 0 / 24%);
     color: var(--SmartThemeBodyColor, CanvasText);
@@ -197,29 +197,24 @@
         "PingFang SC",
         sans-serif;
     font-size: 14px;
+    font-weight: 400;
     line-height: 1.5;
     text-shadow: none;
     overscroll-behavior: contain;
     -webkit-tap-highlight-color: transparent;
 }
 
-.folio-selection-open .folio-selection-sheet {
-    animation: folio-sheet-open .22s
-        cubic-bezier(.22, 1, .36, 1);
-}
-
-
-.folio-selection-dialog *,
-.folio-selection-dialog *::before,
-.folio-selection-dialog *::after {
+#folio-preset-root .folio-selection-dialog *,
+#folio-preset-root .folio-selection-dialog *::before,
+#folio-preset-root .folio-selection-dialog *::after {
     box-sizing: border-box;
 }
 
-.folio-selection-dialog [hidden] {
+#folio-preset-root .folio-selection-dialog [hidden] {
     display: none !important;
 }
 
-.folio-selection-dialog button {
+#folio-preset-root .folio-selection-dialog button {
     appearance: none;
     -webkit-appearance: none;
     display: inline-flex;
@@ -231,10 +226,12 @@
     border: 0;
     border-radius: 0;
     background: transparent;
-    box-shadow: none;
     color: inherit;
-    font: inherit;
+    box-shadow: none;
     text-shadow: none;
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: inherit;
     cursor: pointer;
     touch-action: manipulation;
     transition:
@@ -242,62 +239,64 @@
         background-color .15s ease;
 }
 
-.folio-selection-dialog button:active {
+#folio-preset-root .folio-selection-dialog button:active {
     opacity: .5;
 }
 
-.folio-selection-dialog
-button:not(.folio-selection-row):focus-visible {
-    outline: 1px solid currentColor;
-    outline-offset: -2px;
+#folio-preset-root .folio-selection-dialog button:disabled {
+    opacity: .28;
+    pointer-events: none;
 }
 
-.folio-selection-dialog
-.folio-selection-row:focus-visible {
+#folio-preset-root
+.folio-selection-dialog button:focus-visible {
     outline: none;
-    background: var(--selection-active);
+    background-color: var(--selection-active);
 }
 
-
-.folio-selection-dialog input {
+#folio-preset-root .folio-selection-dialog input,
+#folio-preset-root .folio-selection-dialog select {
     appearance: none;
     -webkit-appearance: none;
     display: block;
+    flex-shrink: 0;
     width: 100%;
     min-width: 0;
-    height: 44px;
-    margin: 0;
+    height: 43px;
     padding: 0 13px;
-    border: 0;
-    border-radius: 0;
-    background: var(--selection-soft);
+    margin: 0;
     color: inherit;
+    background: var(--selection-soft);
     font-family: inherit;
-    font-weight: 400;
     font-size: 16px;
+    font-weight: 400;
     line-height: 1.5;
     text-shadow: none;
+    border: 0;
+    border-radius: 0;
     box-shadow: none;
     outline: none;
 }
 
+#folio-preset-root
 .folio-selection-dialog input::placeholder {
-    color: inherit;
     font-size: 13px;
-    opacity: .4;
+    color: inherit;
+    opacity: .42;
 }
 
 #folio-preset-root .folio-selection-sheet {
     display: flex;
     flex-direction: column;
     width: min(100%, 540px);
-    height: min(80dvh, 760px);
+    height: min(82dvh, 780px);
     min-height: 0;
     padding:
         9px
         18px
         max(14px, env(safe-area-inset-bottom));
     overflow: hidden;
+    color: inherit;
     background: var(
         --SmartThemeBlurTintColor,
         Canvas
@@ -309,101 +308,173 @@ button:not(.folio-selection-row):focus-visible {
     -webkit-backdrop-filter: blur(36px);
 }
 
+#folio-preset-root
+.folio-selection-open .folio-selection-sheet {
+    animation: folio-sheet-open .22s
+        cubic-bezier(.22, 1, .36, 1);
+}
 
-.folio-sheet-grip {
+#folio-preset-root .folio-sheet-grip {
     flex-shrink: 0;
     width: 34px;
     height: 3px;
-    margin: 0 auto 10px;
-    border-radius: 99px;
+    margin: 0 auto 8px;
     background: currentColor;
+    border-radius: 99px;
     opacity: .18;
 }
 
-.folio-selection-header {
+#folio-preset-root .folio-selection-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     flex-shrink: 0;
+    gap: 8px;
     min-height: 43px;
-    margin-bottom: 12px;
+    margin-bottom: 11px;
 }
 
-.folio-selection-title {
+#folio-preset-root .folio-selection-title {
+    flex: 1;
+    min-width: 0;
     font-size: 19px;
     font-weight: 650;
     letter-spacing: -.3px;
 }
 
-.folio-selection-dialog
-.folio-selection-close {
-    width: 36px;
+#folio-preset-root
+.folio-selection-dialog .folio-selection-close {
+    flex: 0 0 36px;
     height: 36px;
     margin-right: -7px;
     font-size: 17px;
     opacity: .55;
 }
 
-.folio-selection-name {
-    flex-shrink: 0;
+#folio-preset-root
+.folio-selection-dialog .folio-selection-back {
+    flex: 0 0 28px;
+    height: 36px;
+    margin-left: -6px;
+    font-size: 14px;
+    opacity: .65;
 }
 
-.folio-selection-group-name {
-    flex-shrink: 0;
+#folio-preset-root .folio-member-page,
+#folio-preset-root .folio-target-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
     min-width: 0;
-    margin: -5px 0 5px;
-    font-size: 13px;
-    line-height: 1.6;
-    opacity: .5;
-    overflow-wrap: anywhere;
 }
 
-.folio-selection-search {
+#folio-preset-root .folio-group-select-wrap {
+    position: relative;
+    flex-shrink: 0;
+    width: 100%;
+    min-width: 0;
+}
+
+#folio-preset-root
+.folio-selection-dialog .folio-group-select {
+    width: 100%;
+    padding-right: 37px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    text-overflow: ellipsis;
+}
+
+#folio-preset-root
+.folio-group-select-wrap > .fa-solid {
+    position: absolute;
+    top: 50%;
+    right: 14px;
+    transform: translateY(-50%);
+    font-size: 11px;
+    opacity: .5;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-selection-search {
     display: flex;
     align-items: center;
     flex-shrink: 0;
     gap: 10px;
     width: 100%;
     min-width: 0;
-    min-height: 43px;
+    min-height: 42px;
     margin-top: 10px;
     padding: 0 13px;
     background: var(--selection-soft);
 }
 
+#folio-preset-root
 .folio-selection-search > .fa-solid {
     flex-shrink: 0;
     font-size: 13px;
     opacity: .45;
 }
 
+#folio-preset-root
 .folio-selection-dialog
 .folio-selection-search input {
     flex: 1;
     min-width: 0;
-    height: 43px;
+    width: 0;
+    height: 42px;
     padding: 0;
     background: transparent;
 }
 
-.folio-selection-tabs {
+#folio-preset-root .folio-selection-filters,
+#folio-preset-root .folio-selection-tabs {
     display: flex;
     align-items: center;
     flex-shrink: 0;
     gap: 4px;
     width: 100%;
-    margin: 15px 0 5px;
 }
 
+#folio-preset-root .folio-selection-filters {
+    margin-top: 10px;
+}
+
+#folio-preset-root .folio-selection-tabs {
+    margin-top: 9px;
+}
+
+#folio-preset-root
+.folio-selection-dialog
+.folio-selection-filters button {
+    flex: 1;
+    min-height: 33px;
+    padding: 4px 3px;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    opacity: .48;
+}
+
+#folio-preset-root
 .folio-selection-dialog
 .folio-selection-tabs button {
     flex: 1;
-    height: 38px;
+    min-height: 37px;
     font-size: 13px;
     font-weight: 450;
     opacity: .5;
 }
 
+#folio-preset-root
+.folio-selection-dialog
+.folio-selection-filters button[aria-pressed="true"] {
+    background: var(--selection-soft);
+    font-weight: 550;
+    opacity: 1;
+}
+
+#folio-preset-root
 .folio-selection-dialog
 .folio-selection-tabs button[aria-pressed="true"] {
     background: var(--selection-active);
@@ -411,41 +482,48 @@ button:not(.folio-selection-row):focus-visible {
     opacity: 1;
 }
 
-.folio-selection-tools {
+#folio-preset-root .folio-selection-tools {
     display: flex;
     align-items: center;
     flex-shrink: 0;
     gap: 15px;
-    min-height: 43px;
+    min-height: 42px;
     padding: 0 3px;
 }
 
-.folio-selection-count {
+#folio-preset-root .folio-selection-count {
     flex: 1;
     min-width: 0;
     font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
     opacity: .55;
     font-variant-numeric: tabular-nums;
 }
 
+#folio-preset-root
 .folio-selection-dialog
 .folio-selection-tools button {
     min-height: 36px;
     font-size: 12px;
-    opacity: .65;
+    font-weight: 400;
+    opacity: .7;
 }
 
-.folio-selection-list {
+#folio-preset-root .folio-selection-list,
+#folio-preset-root .folio-target-list {
     flex: 1;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
+    overflow-anchor: none;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: thin;
     padding: 1px 0 10px;
 }
 
+#folio-preset-root
 .folio-selection-dialog
 .folio-selection-row {
     display: flex;
@@ -457,115 +535,137 @@ button:not(.folio-selection-row):focus-visible {
     padding: 9px 10px;
     text-align: left;
     font-size: 13.5px;
+    font-weight: 400;
     line-height: 1.55;
-}
-
-.folio-selection-dialog
-.folio-selection-row[aria-pressed="true"] {
-    background: var(--selection-soft);
-}
-
-.folio-selection-check {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
-    border: 1px solid color-mix(
-        in srgb,
-        currentColor 25%,
-        transparent
-    );
-    border-radius: 0;
-    color: inherit;
-}
-
-.folio-selection-check .fa-solid {
-    font-size: 10px;
-    visibility: hidden;
-}
-
-.folio-selection-row[aria-pressed="true"]
-.folio-selection-check {
-    border-color: currentColor;
-    background: var(--selection-active);
-}
-
-.folio-selection-row[aria-pressed="true"]
-.folio-selection-check .fa-solid {
-    visibility: visible;
-}
-
-.folio-selection-dialog
-.folio-range-anchor {
-    background: var(--selection-active);
-}
-
-.folio-range-anchor .folio-selection-check {
-    position: relative;
-    border-color: currentColor;
+    border: 0;
     border-radius: 0;
     outline: none;
     box-shadow: none;
 }
 
-.folio-range-anchor .folio-selection-check
-.fa-solid {
+#folio-preset-root
+.folio-selection-dialog
+.folio-selection-row[aria-pressed="true"] {
+    background: var(--selection-soft);
+}
+
+#folio-preset-root .folio-selection-check {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 15px;
+    width: 15px;
+    height: 15px;
+    color: inherit;
+    border: 1px solid color-mix(
+        in srgb,
+        currentColor 30%,
+        transparent
+    );
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+}
+
+#folio-preset-root
+.folio-selection-check .fa-solid {
+    font-size: 9px;
     visibility: hidden;
 }
 
-.folio-range-anchor .folio-selection-check::after {
+#folio-preset-root
+.folio-selection-row[aria-pressed="true"]
+.folio-selection-check {
+    border-color: currentColor;
+    background: var(--selection-active);
+}
+
+#folio-preset-root
+.folio-selection-row[aria-pressed="true"]
+.folio-selection-check .fa-solid {
+    visibility: visible;
+}
+
+#folio-preset-root
+.folio-selection-dialog
+.folio-selection-row.folio-range-anchor {
+    background: var(--selection-active);
+    outline: none;
+    box-shadow: none;
+}
+
+#folio-preset-root
+.folio-selection-row.folio-range-anchor
+.folio-selection-check {
+    border-color: currentColor;
+    outline: none;
+    box-shadow: none;
+}
+
+#folio-preset-root
+.folio-selection-row.folio-range-anchor
+.folio-selection-check .fa-solid {
+    visibility: hidden;
+}
+
+#folio-preset-root
+.folio-range-anchor
+.folio-selection-check::after {
     content: "";
     position: absolute;
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     background: currentColor;
     border-radius: 0;
     opacity: .75;
 }
 
-
-.folio-selection-label {
+#folio-preset-root .folio-selection-label,
+#folio-preset-root .folio-target-label {
     flex: 1;
     min-width: 0;
     font-weight: 400;
     overflow-wrap: anywhere;
 }
 
-.folio-selection-disabled {
+#folio-preset-root .folio-selection-disabled {
     opacity: .48;
 }
 
-.folio-selection-owner {
+#folio-preset-root .folio-selection-owner,
+#folio-preset-root .folio-target-count {
     flex-shrink: 0;
     max-width: 30%;
     font-size: 11px;
     line-height: 1.5;
     text-align: right;
     white-space: nowrap;
-    text-overflow: ellipsis;
     overflow: hidden;
+    text-overflow: ellipsis;
     opacity: .42;
+    font-variant-numeric: tabular-nums;
 }
 
-.folio-selection-empty {
+#folio-preset-root .folio-selection-empty {
     padding: 48px 10px;
     font-size: 13px;
     text-align: center;
     opacity: .45;
 }
 
-.folio-selection-hint {
+#folio-preset-root .folio-selection-hint,
+#folio-preset-root .folio-target-hint {
     flex-shrink: 0;
     padding: 8px 3px 0;
     font-size: 11px;
+    font-weight: 400;
     line-height: 1.65;
     opacity: .58;
     overflow-wrap: anywhere;
 }
 
-.folio-selection-footer {
+#folio-preset-root .folio-selection-footer {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -575,6 +675,7 @@ button:not(.folio-selection-row):focus-visible {
 }
 
 #folio-preset-root
+.folio-selection-dialog
 .folio-selection-footer button {
     min-width: 0;
     min-height: 43px;
@@ -584,31 +685,70 @@ button:not(.folio-selection-row):focus-visible {
 }
 
 #folio-preset-root
-.folio-selection-cancel {
+.folio-selection-dialog
+.folio-selection-cancel,
+#folio-preset-root
+.folio-selection-dialog
+.folio-target-cancel {
     margin-right: auto;
-    opacity: .5;
+    opacity: .65;
 }
 
 #folio-preset-root
+.folio-selection-dialog
 .folio-selection-next {
     background: var(--selection-soft);
     font-weight: 450;
 }
 
 #folio-preset-root
-.folio-selection-save {
+.folio-selection-dialog
+.folio-selection-save,
+#folio-preset-root
+.folio-selection-dialog
+.folio-target-confirm {
     background: var(--selection-active);
     font-weight: 600;
 }
 
-#folio-preset-root
-.folio-selection-save:disabled,
-#folio-preset-root
-.folio-selection-next:disabled {
-    opacity: .32;
-    pointer-events: none;
+#folio-preset-root .folio-target-list {
+    margin-top: 12px;
 }
 
+#folio-preset-root
+.folio-selection-dialog
+.folio-target-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 13px;
+    width: 100%;
+    min-height: 49px;
+    padding: 10px 12px;
+    text-align: left;
+    font-size: 14px;
+    line-height: 1.55;
+}
+
+#folio-preset-root
+.folio-target-row > .fa-solid {
+    flex-shrink: 0;
+    width: 15px;
+    font-size: 13px;
+    text-align: center;
+    opacity: .55;
+}
+
+#folio-preset-root
+.folio-selection-dialog
+.folio-target-selected {
+    background: var(--selection-active);
+}
+
+#folio-preset-root
+.folio-selection-dialog .folio-target-name {
+    margin-top: 10px;
+}
 
 @keyframes folio-sheet-open {
     from {
@@ -623,44 +763,67 @@ button:not(.folio-selection-row):focus-visible {
 }
 
 @media (max-width: 390px) {
-    .folio-selection-sheet {
+    #folio-preset-root .folio-selection-sheet {
         padding-left: 14px;
         padding-right: 14px;
     }
 
+    #folio-preset-root
     .folio-selection-dialog
     .folio-selection-row {
         gap: 9px;
         padding: 9px 7px;
         font-size: 13px;
     }
+
+    #folio-preset-root
+    .folio-selection-dialog
+    .folio-selection-footer button {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    #folio-preset-root .folio-selection-tools {
+        gap: 12px;
+    }
 }
 
 @media (max-height: 500px) {
-    .folio-selection-sheet {
-        height: 86dvh;
+    #folio-preset-root .folio-selection-sheet {
+        height: 92dvh;
+        padding-top: 6px;
     }
 
-    .folio-selection-header {
-        min-height: 34px;
+    #folio-preset-root .folio-selection-header {
+        min-height: 32px;
         margin-bottom: 5px;
     }
 
-    .folio-selection-tabs {
-        margin-top: 7px;
+    #folio-preset-root .folio-selection-tabs,
+    #folio-preset-root .folio-selection-filters {
+        margin-top: 4px;
+    }
+
+    #folio-preset-root .folio-selection-footer {
+        padding-top: 6px;
+    }
+
+    #folio-preset-root .folio-sheet-grip {
+        display: none;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .folio-selection-dialog[open] {
+    #folio-preset-root
+    .folio-selection-open .folio-selection-sheet {
         animation: none;
     }
 
+    #folio-preset-root
     .folio-selection-dialog button {
         transition: none;
     }
 }
-
 
 
 /* Folio 预设条目 */
