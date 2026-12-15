@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '0.2.1';
+    const VERSION = '0.3.0';
     const INSTANCE = '__ruruFolioExtension';
 
     const LIST = '#completion_prompt_manager_list';
@@ -12,8 +12,15 @@
 
     let destroyed = false;
     let managerModule = null;
-    let groupModule = null;
-    let mainModule = null;
+let groupModule = null;
+let mainModule = null;
+let actionModule = null;
+let actions = null;
+
+let operationRevision = 0;
+let operationBusy = false;
+let pendingRefresh = false;
+
 
     let current = null;
     let nativeList = null;
@@ -48,7 +55,7 @@
 
             <button type="button"
                 class="folio-view">
-                分组预览
+                分组条目
             </button>
         </div>
 
@@ -128,7 +135,7 @@
 
         previewArea.hidden = true;
         foldButton.hidden = true;
-        viewButton.textContent = '分组预览';
+        viewButton.textContent = '分组条目';
     }
 
     function showPreview() {
@@ -150,10 +157,11 @@
         ).length;
 
         setWarning(
-            disabled
-                ? `预览模式 · ${disabled} 个分组原设为关闭，当前未接管生成。`
-                : '预览模式 · 编辑、开关与排序请切回原生条目。'
-        );
+    disabled
+        ? `${disabled} 个分组原设为关闭，Folio 尚未接管生成。`
+        : ''
+);
+
     }
 
     function foldKey(group) {
@@ -179,45 +187,351 @@
             all ? '全部展开' : '全部收起';
     }
 
-    function promptRow(prompt, member = false) {
-        const row = create(
-            'div',
-            'folio-prompt' +
-            (member ? ' folio-member' : '') +
-            (!prompt.enabled ? ' folio-disabled' : '')
+function makeIcon(type) {
+    const paths = {
+        edit: `
+            <path d="M14.5 5.5l4 4"/>
+            <path d="M4 20l4.5-1L20 7.5a2.83 2.83 0 0 0-4-4L4.5 15Z"/>
+        `,
+        marker: `
+            <path d="M8 4h8"/>
+            <path d="M9 4v6l-3 4v1h12v-1l-3-4V4"/>
+            <path d="M12 15v5"/>
+        `,
+        important: `
+            <path d="m12 3 2.8 5.8 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.7l6.2-.9Z"/>
+        `,
+        system: `
+            <rect x="4" y="4" width="16" height="16" rx="3"/>
+            <path d="M8 9h8M8 13h5"/>
+        `,
+        injection: `
+            <path d="m14 4 6 6M17 7l3-3M12 6l6 6-8 8H4v-6Z"/>
+            <path d="m8 10 6 6M4 20l-1 1"/>
+        `,
+        assistant: `
+            <rect x="4" y="7" width="16" height="13" rx="4"/>
+            <path d="M12 3v4M9 12v2M15 12v2"/>
+        `,
+        user: `
+            <circle cx="12" cy="8" r="4"/>
+            <path d="M4 21a8 8 0 0 1 16 0"/>
+        `,
+        normal: `
+            <path d="M12 5v14M5.9 8.5l12.2 7M5.9 15.5l12.2-7"/>
+        `
+    };
+
+    const node = create(
+        'span',
+        'folio-icon'
+    );
+
+    node.innerHTML = `
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true">
+            ${paths[type] || paths.normal}
+        </svg>
+    `;
+
+    return node;
+}
+
+function updatePromptDisplay(row, prompt) {
+    row.classList.toggle(
+        'folio-disabled',
+        !prompt.enabled
+    );
+
+    const button =
+        row.querySelector('.folio-switch');
+
+    if (button) {
+        button.setAttribute(
+            'aria-checked',
+            String(prompt.enabled)
         );
 
-        row.dataset.promptId = prompt.id;
+        const label = prompt.enabled
+            ? '关闭条目'
+            : '开启条目';
 
-        const status = create(
-            'span',
-            'folio-prompt-status'
-        );
+        button.title = label;
 
-        status.setAttribute(
+        button.setAttribute(
             'aria-label',
-            prompt.enabled ? '条目开启' : '条目关闭'
+            `${label}：${prompt.name}`
         );
-
-        status.title =
-            prompt.enabled ? '条目开启' : '条目关闭';
-
-        const name = create(
-            'span',
-            'folio-prompt-name',
-            prompt.name
-        );
-
-        const tokens = create(
-            'span',
-            'folio-tokens',
-            prompt.tokens
-        );
-
-        row.append(status, name, tokens);
-
-        return row;
     }
+
+    const tokens = row.querySelector(
+        '.folio-tokens'
+    );
+
+    if (tokens &&
+        tokens.textContent !== prompt.tokens) {
+        tokens.textContent = prompt.tokens;
+    }
+}
+
+function updateGroupCount(group) {
+    if (!group) return;
+
+    const wrapper = [...itemsArea.children].find(
+        node => node.dataset.groupId === group.id
+    );
+
+    if (!wrapper) return;
+
+    const count = wrapper.querySelector(
+        '.folio-group-count'
+    );
+
+    if (!count) return;
+
+    const enabled = group.children.filter(
+        item => item.enabled
+    ).length;
+
+    count.textContent =
+        `${enabled}/${group.children.length}`;
+}
+
+async function togglePrompt(
+    prompt,
+    group,
+    row,
+    button
+) {
+    if (
+        destroyed ||
+        !actions ||
+        operationBusy ||
+        !current ||
+        !row.isConnected
+    ) return;
+
+    const preset = current.preset;
+
+    if (preset !== presetName()) {
+        resetPreset();
+        return;
+    }
+
+    const ticket = ++operationRevision;
+
+    operationBusy = true;
+    pendingRefresh = false;
+
+    revision++;
+
+    window.clearTimeout(timer);
+
+    button.disabled = true;
+
+    button.setAttribute('aria-busy', 'true');
+
+    try {
+        const enabled = await actions.toggle(
+            prompt.id,
+            preset,
+            prompt.enabled
+        );
+
+        if (
+            destroyed ||
+            ticket !== operationRevision ||
+            !current ||
+            current.preset !== preset ||
+            presetName() !== preset ||
+            !row.isConnected
+        ) return;
+
+        prompt.enabled = enabled;
+
+        updatePromptDisplay(row, prompt);
+
+        updateGroupCount(group);
+
+        lastSignature = JSON.stringify(current);
+
+    } catch (error) {
+        if (
+            !destroyed &&
+            ticket === operationRevision &&
+            current?.preset === preset
+        ) {
+            setWarning(
+                error.message + '，请核对原生条目。'
+            );
+
+            pendingRefresh = true;
+        }
+    } finally {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+
+        if (ticket === operationRevision) {
+            operationBusy = false;
+
+            const delay = pendingRefresh ? 70 : 180;
+
+            pendingRefresh = false;
+
+            scheduleSync(delay);
+        }
+    }
+}
+
+function editPrompt(prompt) {
+    if (
+        destroyed ||
+        operationBusy ||
+        !current ||
+        !actions
+    ) return;
+
+    if (current.preset !== presetName()) {
+        resetPreset();
+        return;
+    }
+
+    try {
+        actions.edit(
+            prompt.id,
+            current.preset
+        );
+    } catch (error) {
+        setWarning(error.message);
+        scheduleSync(100);
+    }
+}
+
+function promptRow(
+    prompt,
+    member = false,
+    group = null
+) {
+    const row = create(
+        'div',
+        'folio-prompt' +
+        (member ? ' folio-member' : '')
+    );
+
+    row.dataset.promptId = prompt.id;
+
+    const type = makeIcon(prompt.type);
+
+    type.classList.add('folio-prompt-type');
+
+    const labels = {
+        marker: '原生标记',
+        important: '重要系统提示词',
+        system: '系统提示词',
+        injection: '注入提示词',
+        assistant: '助手提示词',
+        user: '用户提示词',
+        normal: '普通提示词'
+    };
+
+    type.title = labels[prompt.type] || '';
+
+    const name = create(
+        'span',
+        'folio-prompt-name',
+        prompt.name
+    );
+
+    const controls = create(
+        'div',
+        'folio-prompt-actions'
+    );
+
+    if (prompt.canEdit) {
+        const edit = create(
+            'button',
+            'folio-edit'
+        );
+
+        edit.type = 'button';
+
+        edit.title = '编辑条目';
+
+        edit.setAttribute(
+            'aria-label',
+            `编辑：${prompt.name}`
+        );
+
+        edit.appendChild(makeIcon('edit'));
+
+        edit.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            editPrompt(prompt);
+        });
+
+        controls.appendChild(edit);
+    }
+
+    if (prompt.canToggle) {
+        const toggle = create(
+            'button',
+            'folio-switch'
+        );
+
+        toggle.type = 'button';
+
+        toggle.setAttribute('role', 'switch');
+
+        const track = create(
+            'span',
+            'folio-switch-track'
+        );
+
+        const thumb = create(
+            'span',
+            'folio-switch-thumb'
+        );
+
+        track.appendChild(thumb);
+
+        toggle.appendChild(track);
+
+        toggle.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+
+            void togglePrompt(
+                prompt,
+                group,
+                row,
+                toggle
+            );
+        });
+
+        controls.appendChild(toggle);
+    }
+
+    const tokens = create(
+        'span',
+        'folio-tokens',
+        prompt.tokens
+    );
+
+    row.append(type, name, controls, tokens);
+
+    updatePromptDisplay(row, prompt);
+
+    return row;
+}
+
 
     function groupRow(group) {
         const wrapper = create(
@@ -313,10 +627,11 @@
                     document.createDocumentFragment();
 
                 for (const prompt of group.children) {
-                    fragment.appendChild(
-                        promptRow(prompt, true)
-                    );
-                }
+    fragment.appendChild(
+        promptRow(prompt, true, group)
+    );
+}
+
 
                 body.appendChild(fragment);
             }
@@ -430,22 +745,26 @@
                 throw new Error('正在等待条目数据');
             }
 
-            const nativeToken = rows[index]
-                .querySelector(
-                    '.prompt_manager_prompt_tokens'
-                )
-                ?.textContent?.trim();
+            const controls =
+    actionModule.getPromptActions(rows[index]);
 
-            return {
-                id,
-                name: String(
-                    source.name || '未命名条目'
-                ),
-                enabled: entry.enabled !== false,
-                tokens: counts[id] != null
-                    ? String(counts[id])
-                    : nativeToken || '-'
-            };
+return {
+    id,
+    name: String(
+        source.name || '未命名条目'
+    ),
+    enabled: entry.enabled !== false,
+    tokens: counts[id] != null
+        ? String(counts[id])
+        : nativeToken || '-',
+    canEdit: controls.canEdit,
+    canToggle: controls.canToggle,
+    type: actionModule.getPromptType(
+        source,
+        rows[index]
+    )
+};
+
         });
 
         return groupModule.buildModel(
@@ -454,6 +773,116 @@
             preset
         );
     }
+
+function modelLayout(model) {
+    function describe(prompt) {
+        return [
+            prompt.id,
+            prompt.name,
+            prompt.type,
+            prompt.canEdit,
+            prompt.canToggle
+        ];
+    }
+
+    return JSON.stringify([
+        model.preset,
+        model.items.map(item => {
+            if (item.type === 'prompt') {
+                return [
+                    'prompt',
+                    describe(item.prompt)
+                ];
+            }
+
+            const group = item.group;
+
+            return [
+                'group',
+                group.id,
+                group.name,
+                group.enabled,
+                group.collapsed,
+                group.children.map(describe)
+            ];
+        })
+    ]);
+}
+
+function updateExistingModel(next) {
+    if (
+        !current ||
+        modelLayout(current) !== modelLayout(next)
+    ) {
+        return false;
+    }
+
+    const visibleRows = new Map();
+
+    for (const row of itemsArea.querySelectorAll(
+        '.folio-prompt[data-prompt-id]'
+    )) {
+        visibleRows.set(
+            row.dataset.promptId,
+            row
+        );
+    }
+
+    function update(previous, latest) {
+        const changed =
+            previous.enabled !== latest.enabled ||
+            previous.tokens !== latest.tokens;
+
+        if (!changed) return;
+
+        previous.enabled = latest.enabled;
+        previous.tokens = latest.tokens;
+
+        const row = visibleRows.get(previous.id);
+
+        if (row) {
+            updatePromptDisplay(row, previous);
+        }
+    }
+
+    for (let i = 0; i < current.items.length; i++) {
+        const previous = current.items[i];
+        const latest = next.items[i];
+
+        if (previous.type === 'prompt') {
+            update(
+                previous.prompt,
+                latest.prompt
+            );
+
+            continue;
+        }
+
+        const group = previous.group;
+
+        let changed = false;
+
+        for (let j = 0; j < group.children.length; j++) {
+            const oldPrompt = group.children[j];
+            const newPrompt = latest.group.children[j];
+
+            if (
+                oldPrompt.enabled !== newPrompt.enabled
+            ) {
+                changed = true;
+            }
+
+            update(oldPrompt, newPrompt);
+        }
+
+        if (changed) {
+            updateGroupCount(group);
+        }
+    }
+
+    return true;
+}
+
 
     function sync(ticket, attempt = 0) {
         if (destroyed || ticket !== revision) return;
@@ -474,20 +903,29 @@
             const signature = JSON.stringify(model);
 
             if (
-                !current ||
-                signature !== lastSignature
-            ) {
-                current = model;
-                lastSignature = signature;
+    !current ||
+    signature !== lastSignature
+) {
+    const updated = updateExistingModel(model);
 
-                render();
+    lastSignature = signature;
 
-            } else if (preview) {
-                showPreview();
+    if (!updated) {
+        current = model;
+        render();
+    } else if (preview) {
+        showPreview();
+    } else {
+        setWarning('');
+    }
 
-            } else {
-                setWarning('');
-            }
+} else if (preview) {
+    showPreview();
+
+} else {
+    setWarning('');
+}
+
 
             viewButton.disabled = false;
 
@@ -517,22 +955,47 @@
     }
 
     function scheduleSync(delay = 80) {
-        if (destroyed) return;
+    if (destroyed) return;
 
-        const ticket = ++revision;
-
-        window.clearTimeout(timer);
-
-        timer = window.setTimeout(
-            () => sync(ticket),
-            delay
-        );
+    if (operationBusy) {
+        pendingRefresh = true;
+        return;
     }
 
-    function resetPreset() {
-        if (destroyed) return;
+    const ticket = ++revision;
 
-        current = null;
+    window.clearTimeout(timer);
+
+    timer = window.setTimeout(
+        () => sync(ticket),
+        delay
+    );
+}
+
+
+    function resetPreset() {
+    if (destroyed) return;
+
+    operationRevision++;
+    operationBusy = false;
+    pendingRefresh = false;
+
+    actions?.dispose();
+
+    if (actionModule) {
+        actions = actionModule.createActions({
+            getManager: manager,
+            getList: () => nativeList,
+            getPreset: presetName,
+            isValid: () =>
+                !destroyed &&
+                Boolean(current) &&
+                current.preset === presetName()
+        });
+    }
+
+    current = null;
+
         lastSignature = '';
 
         restoreNative();
@@ -727,8 +1190,15 @@
     });
 
     function destroy() {
-        destroyed = true;
-        revision++;
+    destroyed = true;
+    revision++;
+    operationRevision++;
+
+    actions?.dispose();
+
+    operationBusy = false;
+    pendingRefresh = false;
+
 
         window.clearTimeout(timer);
 
@@ -768,16 +1238,29 @@
     async function initialize() {
         try {
             const modules = await Promise.all([
-                import('../../../openai.js'),
-                import('../../../../script.js'),
-                import('./groups.js?v=0.2.0')
-            ]);
+    import('../../../openai.js'),
+    import('../../../../script.js'),
+    import('./groups.js?v=0.2.0'),
+    import('./actions.js?v=0.3.0')
+]);
 
-            if (destroyed) return;
+if (destroyed) return;
 
-            managerModule = modules[0];
-            mainModule = modules[1];
-            groupModule = modules[2];
+managerModule = modules[0];
+mainModule = modules[1];
+groupModule = modules[2];
+actionModule = modules[3];
+
+actions = actionModule.createActions({
+    getManager: manager,
+    getList: () => nativeList,
+    getPreset: presetName,
+    isValid: () =>
+        !destroyed &&
+        Boolean(current) &&
+        current.preset === presetName()
+});
+
 
             viewButton.disabled = true;
 
