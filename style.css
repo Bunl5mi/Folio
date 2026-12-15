@@ -202,21 +202,41 @@
     box-shadow: none;
 }
 
+#folio-preset-root .folio-group-bar {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--folio-group-height);
+    padding: 0 7px 0 0;
+    gap: 3px;
+    background: var(--folio-soft);
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+}
+
 #folio-preset-root .folio-group-heading {
     display: flex;
     align-items: center;
     justify-content: flex-start;
-    width: 100%;
+    flex: 1;
+    min-width: 0;
     min-height: var(--folio-group-height);
-    padding: 7px 13px 7px 12px;
+    padding: 7px 5px 7px 12px;
     gap: 8px;
     color: inherit;
-    background: var(--folio-soft);
+    background: transparent;
     border: 0;
     border-radius: 0;
     text-align: left;
     transition: background-color .16s ease;
 }
+
+#folio-preset-root .folio-group-switch {
+    flex-shrink: 0;
+}
+
 
 
 
@@ -291,18 +311,25 @@
 }
 
 
-#folio-preset-root .folio-off-label {
-    flex-shrink: 0;
-    font-size: 10px;
-    font-weight: 400;
-    letter-spacing: .2px;
-    opacity: .5;
+#folio-preset-root .folio-group-disabled
+.folio-group-name {
+    opacity: .48;
 }
 
 #folio-preset-root .folio-group-disabled
-.folio-group-name {
-    opacity: .55;
+.folio-group-count {
+    opacity: .35;
 }
+
+#folio-preset-root .folio-group-disabled
+.folio-group-body {
+    opacity: .65;
+}
+
+#folio-preset-root .folio-group-body {
+    transition: opacity .16s ease;
+}
+
 
 #folio-preset-root .folio-group-body {
     display: block;
