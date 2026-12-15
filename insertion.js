@@ -401,7 +401,14 @@ export function createInsertion(options) {
         };
     }
 
-    async function insert(session, items, target, state) {
+    async function insert(
+    session,
+    items,
+    target,
+    state,
+    newGroupName = null
+) {
+
         if (saving || isBusy() || disposed) return;
 
         const {
@@ -469,12 +476,48 @@ export function createInsertion(options) {
             }
 
             const assignments = {
-                ...(record.assignments || {})
-            };
+    ...(record.assignments || {})
+};
 
-            const reserved = new Set(
-                prompts.map(item => item.identifier)
-            );
+if (newGroupName !== null) {
+    const value = newGroupName.trim();
+
+    if (!value) {
+        throw new Error('请输入分组名称');
+    }
+
+    if (
+        model.groups.some(group =>
+            group.name.trim() === value
+        )
+    ) {
+        throw new Error('当前预设已存在同名分组');
+    }
+
+    if (
+        record.custom != null &&
+        !Array.isArray(record.custom)
+    ) {
+        throw new Error('个人分组记录异常');
+    }
+
+    const groupId = 'personal:' + uid();
+
+    record.custom = [
+        ...(record.custom || []),
+        {
+            id: groupId,
+            name: value
+        }
+    ];
+
+    destination.groupId = groupId;
+}
+
+const reserved = new Set(
+    prompts.map(item => item.identifier)
+);
+
 
             for (const item of items) {
                 let id;
@@ -725,7 +768,8 @@ export function createInsertion(options) {
         }
     }
 
-    function chooseTarget(initial) {
+    function chooseTarget(initial, collection = null) {
+
         try {
             const session = context();
             const body = openPanel('选择插入位置');
@@ -760,7 +804,7 @@ export function createInsertion(options) {
                     try {
                         verify(session);
 
-                        choose(target, initial);
+                        choose(target, initial, collection);
                     } catch (error) {
                         notify(error.message);
                     }
@@ -838,7 +882,12 @@ export function createInsertion(options) {
         }
     }
 
-    function choose(target, initial = []) {
+    function choose(
+    target,
+    initial = [],
+    collection = null
+) {
+
         try {
             const session = context();
             const data = readLibrary();
@@ -904,6 +953,59 @@ export function createInsertion(options) {
             );
 
             body.appendChild(location);
+
+let structure = null;
+let collectionName = null;
+
+if (collection) {
+    structure = selectField(
+        body,
+        '插入方式',
+        [
+            {
+                value: 'group',
+                label: '保留分组结构'
+            },
+            {
+                value: 'items',
+                label: '仅插入分组成员'
+            }
+        ],
+        'group'
+    );
+
+    collectionName = field(
+        body,
+        '分组名称',
+        collection.name
+    );
+
+    const ownerLabel = location.querySelector(
+        '.fi-owner'
+    );
+
+    function updateStructure() {
+        const grouped = structure.value === 'group';
+
+        collectionName.parentElement.hidden =
+            !grouped;
+
+        ownerLabel.textContent = grouped
+            ? '新建独立分组'
+            : groupName(
+                session.model,
+                destination.groupId
+            );
+    }
+
+    structure.addEventListener(
+        'change',
+        updateStructure
+    );
+
+    updateStructure();
+}
+
 
             const search = create(
                 'input',
@@ -997,7 +1099,11 @@ export function createInsertion(options) {
                     );
                 }
 
-                if (destination.groupId) {
+                if (
+    destination.groupId &&
+    structure?.value !== 'group'
+) {
+
                     const group =
                         session.model.groups.find(
                             item =>
@@ -1293,11 +1399,15 @@ export function createInsertion(options) {
 
                 try {
                     await insert(
-                        session,
-                        items,
-                        target,
-                        state.value
-                    );
+    session,
+    items,
+    target,
+    state.value,
+    structure?.value === 'group'
+        ? collectionName.value
+        : null
+);
+
                 } finally {
                     if (body.isConnected) {
                         update();
@@ -1424,14 +1534,332 @@ export function createInsertion(options) {
         }
     }
 
+function duplicatePrompt(prompt) {
+    try {
+        const session = context();
+
+        if (
+            !flatten(session.model).includes(prompt)
+        ) {
+            throw new Error('条目已经变化');
+        }
+
+        const source = session.pm.getPromptById(
+            prompt.id
+        );
+
+        if (
+            !source ||
+            source.marker ||
+            !normalize(source.content)
+        ) {
+            throw new Error('此条目没有可复制的固定正文');
+        }
+
+        const snapshot = clone(source);
+
+        delete snapshot.identifier;
+
+        const item = {
+            name: prompt.name + '（副本）',
+            enabled: prompt.enabled,
+            prompt: snapshot
+        };
+
+        void insert(
+            session,
+            [item],
+            {
+                type: 'after',
+                id: prompt.id
+            },
+            'original'
+        );
+
+    } catch (error) {
+        notify(error.message);
+    }
+}
+
+function newPrompt(target) {
+    try {
+        const session = context();
+
+        const destination = resolveTarget(
+            session,
+            target
+        );
+
+        const body = openPanel('新建提示词');
+
+        const location = create(
+            'div',
+            'fi-location'
+        );
+
+        location.append(
+            create(
+                'span',
+                'fi-destination',
+                destination.label
+            ),
+            create(
+                'span',
+                'fi-owner',
+                groupName(
+                    session.model,
+                    destination.groupId
+                )
+            )
+        );
+
+        body.appendChild(location);
+
+        const name = field(
+            body,
+            '条目名称',
+            ''
+        );
+
+        name.placeholder = '输入提示词名称';
+
+        const role = selectField(
+            body,
+            '角色类型',
+            [
+                {
+                    value: 'system',
+                    label: 'System'
+                },
+                {
+                    value: 'user',
+                    label: 'User'
+                },
+                {
+                    value: 'assistant',
+                    label: 'Assistant'
+                }
+            ],
+            'system'
+        );
+
+        const content = field(
+            body,
+            '提示词正文',
+            '',
+            true
+        );
+
+        content.placeholder = '输入提示词内容';
+
+        const state = selectField(
+            body,
+            '条目状态',
+            [
+                {
+                    value: 'on',
+                    label: '开启'
+                },
+                {
+                    value: 'off',
+                    label: '关闭'
+                }
+            ],
+            'on'
+        );
+
+        const advanced = create(
+            'details',
+            'fi-advanced'
+        );
+
+        advanced.appendChild(
+            create(
+                'summary',
+                '',
+                '注入设置'
+            )
+        );
+
+        body.appendChild(advanced);
+
+        const position = selectField(
+            advanced,
+            '注入位置',
+            [
+                {
+                    value: '0',
+                    label: '按照预设排列'
+                },
+                {
+                    value: '1',
+                    label: '指定深度'
+                }
+            ],
+            '0'
+        );
+
+        const depth = field(
+            advanced,
+            '注入深度',
+            '4'
+        );
+
+        depth.type = 'number';
+        depth.min = '0';
+        depth.step = '1';
+
+        const injectionOrder = field(
+            advanced,
+            '注入顺序',
+            '100'
+        );
+
+        injectionOrder.type = 'number';
+        injectionOrder.step = '1';
+
+        const forbid = selectField(
+            advanced,
+            '禁止覆盖',
+            [
+                {
+                    value: 'no',
+                    label: '否'
+                },
+                {
+                    value: 'yes',
+                    label: '是'
+                }
+            ],
+            'no'
+        );
+
+        function updateDepth() {
+            const show = position.value === '1';
+
+            depth.parentElement.hidden = !show;
+            injectionOrder.parentElement.hidden = !show;
+        }
+
+        position.addEventListener(
+            'change',
+            updateDepth
+        );
+
+        updateDepth();
+
+        if (destination.groupId) {
+            const group = session.model.groups.find(
+                item => item.id === destination.groupId
+            );
+
+            if (
+                group &&
+                !groupEnabled(session.preset, group)
+            ) {
+                body.appendChild(
+                    create(
+                        'div',
+                        'fi-hint',
+                        '目标分组当前已关闭'
+                    )
+                );
+            }
+        }
+
+        footer(body, '创建条目', async () => {
+            if (saving || isBusy()) return;
+
+            const value = name.value.trim();
+
+            if (!value) {
+                notify('请输入条目名称');
+                return;
+            }
+
+            if (!content.value.trim()) {
+                notify('请输入提示词正文');
+                return;
+            }
+
+            const depthValue = Number(depth.value);
+            const orderValue = Number(
+                injectionOrder.value
+            );
+
+            if (
+                !depth.value.trim() ||
+                !injectionOrder.value.trim() ||
+                !Number.isSafeInteger(depthValue) ||
+                depthValue < 0 ||
+                !Number.isSafeInteger(orderValue)
+            ) {
+                notify('请检查注入深度和顺序');
+                return;
+            }
+
+            const item = {
+                name: value,
+                enabled: state.value === 'on',
+                prompt: {
+                    name: value,
+                    content: content.value,
+                    role: role.value,
+                    injection_position: Number(
+                        position.value
+                    ),
+                    injection_depth: depthValue,
+                    injection_order: orderValue,
+                    injection_trigger: [],
+                    forbid_overrides:
+                        forbid.value === 'yes'
+                }
+            };
+
+            const save = body.querySelector(
+                '.fl-save'
+            );
+
+            save.disabled = true;
+            save.textContent = '正在创建';
+
+            try {
+                await insert(
+                    session,
+                    [item],
+                    target,
+                    state.value
+                );
+            } finally {
+                if (body.isConnected) {
+                    save.disabled = false;
+                    save.textContent = '创建条目';
+                }
+            }
+        });
+
+    } catch (error) {
+        notify(error.message);
+    }
+}
+
+
     function onGroupAction(event) {
         const { action, group } = event.detail || {};
 
         if (!group || disposed) return;
 
         if (action === 'capture') {
-            captureGroup(group);
-        }
+    captureGroup(group);
+}
+
+if (action === 'create') {
+    newPrompt({
+        type: 'group',
+        id: group.id
+    });
+}
+
 
         if (action === 'insert') {
             choose({
@@ -1458,9 +1886,12 @@ export function createInsertion(options) {
     }
 
     return {
-        choose,
+    choose,
+    duplicatePrompt,
+    newPrompt,
 
-        insertItem(item) {
+    insertItem(item) {
+
             chooseTarget([item.id]);
         },
 
@@ -1475,8 +1906,13 @@ export function createInsertion(options) {
                 }
 
                 chooseTarget(
-                    items.map(item => item.id)
-                );
+    items.map(item => item.id),
+    {
+        id: group.id,
+        name: group.name
+    }
+);
+
             } catch (error) {
                 notify(error.message);
             }
