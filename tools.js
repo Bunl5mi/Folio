@@ -583,6 +583,39 @@ addItem(
 
 addItem(
     node,
+    '在上方插入收藏',
+    'fa-arrow-up',
+    () => {
+        if (!valid(model)) return;
+
+        closeMenu();
+
+        library.insertAt(
+            prompt,
+            'before'
+        );
+    }
+);
+
+addItem(
+    node,
+    '在下方插入收藏',
+    'fa-arrow-down',
+    () => {
+        if (!valid(model)) return;
+
+        closeMenu();
+
+        library.insertAt(
+            prompt,
+            'after'
+        );
+    }
+);
+
+
+addItem(
+    node,
     '复制提示词',
     'fa-copy',
     () => {
