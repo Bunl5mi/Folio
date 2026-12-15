@@ -1840,8 +1840,41 @@ console.error('[Folio]', VERSION, error);
                 summary.textContent = '加载失败';
 
                 setWarning(
-                    'Folio 模块未能加载，已保留原生列表。'
-                );
+    'Folio 加载失败：' +
+    String(error?.name || '') +
+    ' · ' +
+    String(error?.message || error)
+);
+
+warning.style.whiteSpace = 'pre-wrap';
+warning.style.overflowWrap = 'anywhere';
+
+const detail = document.createElement('textarea');
+
+detail.readOnly = true;
+
+detail.value = String(
+    error?.stack || error?.message || error
+);
+
+detail.style.cssText = `
+    display: block;
+    width: 100%;
+    height: 150px;
+    margin-top: 10px;
+    padding: 10px;
+    box-sizing: border-box;
+    font-size: 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: inherit;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: 0;
+`;
+
+warning.appendChild(detail);
+
             }
         }
     }
