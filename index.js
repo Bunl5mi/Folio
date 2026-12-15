@@ -1,7 +1,7 @@
 (() => {
     'use strict';
 
-    const VERSION = '0.2.0';
+    const VERSION = '0.2.1';
     const INSTANCE = '__ruruFolioExtension';
 
     const LIST = '#completion_prompt_manager_list';
@@ -245,16 +245,22 @@
         );
 
         arrow.innerHTML = `
-            <svg viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.7"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true">
-                <path d="m9 5 7 7-7 7"/>
-            </svg>
-        `;
+    <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 256 256"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="28"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true">
+        <path
+            d="M160,208L80,128L160,48"
+            transform="rotate(180 128 128)"
+        />
+    </svg>
+`;
+
 
         const name = create(
             'span',
