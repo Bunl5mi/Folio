@@ -1408,10 +1408,21 @@ root.remove();
 
     render();
 
-    return {
+return {
     capture,
     close,
     dispose,
+
+    duplicatePrompt(prompt) {
+        insertion.duplicatePrompt(prompt);
+    },
+
+    createAt(prompt, side) {
+        insertion.newPrompt({
+            type: side,
+            id: prompt.id
+        });
+    },
 
     insertAt(prompt, side) {
         insertion.choose({
