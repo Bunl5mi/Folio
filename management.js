@@ -1,4 +1,7 @@
+import { createSelection } from './selection.js';
+
 const KEY = 'ruru_folio_personal_v2';
+
 
 function create(tag, cls, text) {
     const node = document.createElement(tag);
@@ -54,8 +57,11 @@ export function createManagement(options) {
     } = options;
 
     let opened = null;
-    let editing = null;
-    let disposed = false;
+let editing = null;
+let disposed = false;
+
+const selection = createSelection(options);
+
 
     function valid(preset, group) {
         const model = getModel();
@@ -94,9 +100,11 @@ export function createManagement(options) {
     }
 
     function close() {
-        closeMenu();
-        cancelEdit();
-    }
+    closeMenu();
+    cancelEdit();
+    selection.close();
+}
+
 
     function modify(preset, group, callback) {
         if (!valid(preset, group)) {
@@ -375,11 +383,32 @@ export function createManagement(options) {
         );
 
         menuItem(
-            menu,
-            '重命名分组',
-            'fa-pencil',
-            () => rename(header, group, preset)
-        );
+    menu,
+    '重命名分组',
+    'fa-pencil',
+    () => rename(header, group, preset)
+);
+
+menuItem(
+    menu,
+    '添加成员',
+    'fa-plus',
+    () => {
+        closeMenu();
+        selection.open('add', group);
+    }
+);
+
+menuItem(
+    menu,
+    '管理成员',
+    'fa-list-check',
+    () => {
+        closeMenu();
+        selection.open('manage', group);
+    }
+);
+
 
         try {
             const data = readData();
@@ -525,9 +554,11 @@ export function createManagement(options) {
     );
 
     function dispose() {
-        disposed = true;
+    disposed = true;
 
-        close();
+    close();
+    selection.dispose();
+
 
         document.removeEventListener(
             'pointerdown',
