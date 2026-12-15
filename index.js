@@ -791,6 +791,7 @@ return {
         );
     }
 
+function modelLayout(model) {
 function describe(prompt) {
     return [
         prompt.id,
