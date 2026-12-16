@@ -1349,7 +1349,14 @@ function updateGroupTokens(group, bar) {
             { arrow: true }
         );
 
-                const backup = sheet.section('个人分组');
+        mountNativeSection(sheet);
+
+        const advanced = create('details', 'fp-details fp-advanced');
+        const summary = create('summary', '', '高级选项');
+        const backup = create('div', 'fp-advanced-body');
+
+        advanced.append(summary, backup);
+        sheet.body.appendChild(advanced);
 
         sheet.item(
             backup,
@@ -1397,8 +1404,6 @@ function updateGroupTokens(group, bar) {
                 importBackup(sheet.body);
             }
         );
-
-        mountNativeSection(sheet);
     });
 
     
