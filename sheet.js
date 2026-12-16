@@ -47,11 +47,13 @@ function button(cls, label) {
 
 export function openSheet(options) {
     const {
-        host,
-        title,
-        subtitle = '',
-        onClose
-    } = options;
+    host,
+    title,
+    subtitle = '',
+    beforeClose,
+    onClose
+} = options;
+
 
     if (!host) {
         throw new Error('未找到 Folio 主界面');
@@ -155,11 +157,12 @@ export function openSheet(options) {
 
         overlay.remove();
 
-        if (activeSheet === api) {
-            activeSheet = null;
-        }
+if (activeSheet === api) {
+    activeSheet = null;
+}
 
-        onClose?.();
+onClose?.();
+
     }
 
     function keyboard(event) {
