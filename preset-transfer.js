@@ -130,6 +130,107 @@ function embeddedGroups(data) {
     return groups;
 }
 
+const EXPORT_FIELDS = {
+    temperature: ['temp_openai', 'temperature'],
+    frequency_penalty: ['freq_pen_openai', 'frequency_penalty'],
+    presence_penalty: ['pres_pen_openai', 'presence_penalty'],
+    top_p: ['top_p_openai', 'top_p'],
+    top_k: ['top_k_openai', 'top_k'],
+    top_a: ['top_a_openai', 'top_a'],
+    min_p: ['min_p_openai', 'min_p'],
+    repetition_penalty: ['repetition_penalty_openai', 'repetition_penalty'],
+    openai_max_context: ['openai_max_context'],
+    openai_max_tokens: ['openai_max_tokens'],
+    max_context_unlocked: ['max_context_unlocked'],
+    stream_openai: ['stream_openai'],
+    names_behavior: ['names_behavior'],
+    new_chat_prompt: ['new_chat_prompt'],
+    new_example_chat_prompt: ['new_example_chat_prompt'],
+    new_group_chat_prompt: ['new_group_chat_prompt'],
+    group_nudge_prompt: ['group_nudge_prompt'],
+    continue_nudge_prompt: ['continue_nudge_prompt'],
+    continue_postfix: ['continue_postfix'],
+    continue_prefill: ['continue_prefill'],
+    impersonation_prompt: ['impersonation_prompt'],
+    assistant_impersonation: ['assistant_impersonation'],
+    assistant_prefill: ['assistant_prefill'],
+    personality_format: ['personality_format'],
+    scenario_format: ['scenario_format'],
+    wi_format: ['wi_format'],
+    send_if_empty: ['send_if_empty'],
+    squash_system_messages: ['squash_system_messages'],
+    use_sysprompt: ['use_sysprompt'],
+    bias_preset_selected: ['bias_preset_selected'],
+    reasoning_effort: ['reasoning_effort'],
+    show_thoughts: ['show_thoughts'],
+    verbosity: ['verbosity'],
+    seed: ['seed'],
+    n: ['n'],
+    function_calling: ['function_calling'],
+    enable_web_search: ['enable_web_search'],
+    media_inlining: ['media_inlining'],
+    inline_image_quality: ['inline_image_quality'],
+    request_images: ['request_images'],
+    request_image_aspect_ratio: ['request_image_aspect_ratio'],
+    request_image_resolution: ['request_image_resolution'],
+    strip_old_tool_calls: ['strip_old_tool_calls'],
+    tool_call_recurse_limit: ['tool_call_recurse_limit'],
+    tool_reasoning_mode: ['tool_reasoning_mode'],
+    claude_fast_mode: ['claude_fast_mode']
+};
+
+const NUMBER_FIELDS = new Set([
+    'temperature', 'frequency_penalty', 'presence_penalty',
+    'top_p', 'top_k', 'top_a', 'min_p', 'repetition_penalty',
+    'openai_max_context', 'openai_max_tokens', 'names_behavior',
+    'seed', 'n', 'strip_old_tool_calls', 'tool_call_recurse_limit'
+]);
+
+function automaticParameters(settings) {
+    const values = {};
+    const missing = [];
+
+    for (const [field, aliases] of Object.entries(EXPORT_FIELDS)) {
+        let found = false;
+        for (const key of aliases) {
+            if (!Object.prototype.hasOwnProperty.call(settings, key)) continue;
+            const value = settings[key];
+            if (value === undefined || value === null) continue;
+
+            if (NUMBER_FIELDS.has(field)) {
+                if (typeof value !== 'number' && typeof value !== 'string') continue;
+                if (typeof value === 'string' && !value.trim()) continue;
+                const number = Number(value);
+                if (!Number.isFinite(number)) continue;
+                values[field] = number;
+            } else {
+                if (!['string', 'number', 'boolean'].includes(typeof value)) continue;
+                if (typeof value === 'number' && !Number.isFinite(value)) continue;
+                values[field] = value;
+            }
+            found = true;
+            break;
+        }
+        if (!found) missing.push(field);
+    }
+
+    const required = ['temperature', 'openai_max_context', 'openai_max_tokens', 'top_p', 'frequency_penalty', 'presence_penalty'];
+    const unavailable = required.filter(key => !Object.prototype.hasOwnProperty.call(values, key));
+    if (!(values.openai_max_context > 0) && !unavailable.includes('openai_max_context')) unavailable.push('openai_max_context');
+    if (!(values.openai_max_tokens > 0) && !unavailable.includes('openai_max_tokens')) unavailable.push('openai_max_tokens');
+
+    return { values, missing, unavailable };
+}
+
+function compactCandidate(item, referenced) {
+    return !referenced.has(item.identifier) && item.system_prompt === false && !item.marker && !item.readOnly;
+}
+
+function suggestedName(preset, compact) {
+    const suffix = compact ? '-分享版' : '-备份版';
+    return preset.replace(/[\\/:*?"<>|]/g, '_').slice(0, 150 - suffix.length) + suffix;
+}
+
 export function createPresetTransfer(options) {
     const {
         getManager, getModel, getPreset, isBusy, getFolded,
@@ -293,6 +394,186 @@ export function createPresetTransfer(options) {
         return output;
     }
 
+    function automaticPage(sheet, live, ticket) {
+        const initial = automaticParameters(live.settings);
+        const initialParameters = signature(initial.values);
+        const excluded = live.prompts.filter(item => compactCandidate(item, live.referenced));
+        const activeIds = new Set(live.ids);
+        const elsewhere = live.prompts.filter(item => item.system_prompt === false && !activeIds.has(item.identifier) && live.referenced.has(item.identifier));
+        const extensions = object(live.settings.extensions) ? Object.keys(live.settings.extensions).filter(key => key !== 'ruruFolio') : [];
+
+        let compact = true;
+        let submitted = false;
+        let customName = false;
+
+        sheet.clear();
+        sheet.setTitle('导出预设', live.preset);
+
+        const wrapper = node('label', 'fp-field');
+        const name = node('input', 'fp-name');
+        name.type = 'text';
+        name.maxLength = 150;
+        name.autocomplete = 'off';
+        name.value = suggestedName(live.preset, true);
+        name.addEventListener('input', () => { customName = true; });
+        wrapper.append(node('span', '', '预设名称'), name);
+        sheet.body.appendChild(wrapper);
+
+        stats(sheet, [
+            ['提示词原件', live.prompts.length],
+            ['当前排列', live.ids.length],
+            ['分组数量', live.groups.length],
+            ['独立条目', live.model.independentCount],
+            ['未链接普通原件', excluded.length]
+        ]);
+
+        const modes = node('div', 'fp-modes');
+        modes.setAttribute('role', 'radiogroup');
+        modes.setAttribute('aria-label', '导出方式');
+        modes.appendChild(node('div', 'fp-caption', '导出方式'));
+        sheet.body.appendChild(modes);
+
+        function choice(label, text, value) {
+            const row = node('button', 'fp-mode');
+            row.type = 'button';
+            row.setAttribute('role', 'radio');
+            const dot = node('span', 'fp-radio');
+            dot.setAttribute('aria-hidden', 'true');
+            const info = node('span', 'fp-mode-info');
+            info.append(node('strong', '', label), node('small', '', text));
+            row.append(dot, info);
+            row.addEventListener('click', () => {
+                compact = value;
+                if (!customName) name.value = suggestedName(live.preset, compact);
+                update();
+            });
+            modes.appendChild(row);
+            return row;
+        }
+
+        const share = choice('精简分享版', '排除所有排列均未引用的普通原件', true);
+        const full = choice('完整备份版', '保留全部提示词原件与排列', false);
+        const summary = node('div', 'fp-export-summary');
+        sheet.body.appendChild(summary);
+
+        const advanced = node('details', 'fp-details fp-advanced');
+        advanced.appendChild(node('summary', '', '高级选项'));
+        const info = node('div', 'fp-advanced-body');
+        advanced.appendChild(info);
+        sheet.body.appendChild(advanced);
+
+        function infoLine(label, value) {
+            const row = node('div', 'fp-stat');
+            row.append(node('span', '', label), node('strong', '', String(value)));
+            info.appendChild(row);
+        }
+
+        infoLine('参数来源', '酒馆当前设置');
+        infoLine('自动识别参数', Object.keys(initial.values).length);
+        infoLine('温度', initial.values.temperature ?? '未读取');
+        infoLine('上下文长度', initial.values.openai_max_context ?? '未读取');
+        infoLine('最大回复长度', initial.values.openai_max_tokens ?? '未读取');
+        infoLine('排列套数', live.orders.length);
+        infoLine('关闭的分组', live.groups.filter(group => !group.enabled).length);
+
+        if (initial.missing.length) {
+            const missing = node('details', 'fp-details');
+            missing.appendChild(node('summary', '', `未读取的参数 · ${initial.missing.length}`));
+            missing.appendChild(node('div', 'fp-note', initial.missing.join('、')));
+            info.appendChild(missing);
+        }
+
+        info.appendChild(node('div', 'fp-note', '自动导出只包含已识别的预设参数及 Folio 分组。其他扩展数据和未识别参数不自动写入。'));
+        if (extensions.length) {
+            info.appendChild(node('div', 'fp-note', '其他扩展：' + extensions.join('、')));
+        }
+
+        const manual = node('button', 'fp-manual');
+        manual.type = 'button';
+        manual.append(node('span', 'fa-solid fa-folder-open'), node('span', '', '使用酒馆预设模板导出'), node('span', 'fa-solid fa-chevron-right'));
+        manual.addEventListener('click', () => {
+            try {
+                check(!disposed && ticket === serial && sheet.overlay.isConnected, '面板已经关闭');
+                verify(live);
+                open(sheet, compact ? 'compact' : 'full');
+            } catch (error) {
+                notify(error.message);
+            }
+        });
+        info.appendChild(manual);
+
+        if (elsewhere.length) {
+            list(sheet, '其他排列仍引用的普通条目', elsewhere);
+            notice(sheet, '这些条目在精简分享版中也会保留，请确认适合分享。');
+        }
+        if (excluded.length) list(sheet, '未链接的普通原件', excluded);
+        if (live.groups.some(group => !group.enabled)) {
+            notice(sheet, '存在关闭的分组。未安装 Folio 时，组内开启的条目仍可能参与生成。');
+        }
+
+        if (initial.unavailable.length) {
+            advanced.open = true;
+            notice(sheet, '无法读取必要参数：' + initial.unavailable.join('、') + '。请使用高级选项中的模板导出。');
+        } else if (initial.missing.length || extensions.length) {
+            notice(sheet, '部分参数或其他扩展未自动打包。需要原样保留时，请使用高级选项中的模板导出。');
+        }
+
+        const footer = node('div', 'fo-footer fp-export-footer');
+        const cancel = node('button', 'fo-cancel', '取消');
+        const save = node('button', 'fo-confirm', '导出预设');
+        cancel.type = 'button';
+        save.type = 'button';
+        cancel.addEventListener('click', closeMenu);
+        footer.append(cancel, save);
+        sheet.body.appendChild(footer);
+
+        function update() {
+            share.setAttribute('aria-checked', String(compact));
+            full.setAttribute('aria-checked', String(!compact));
+            const count = live.prompts.length - (compact ? excluded.length : 0);
+            summary.textContent = `将导出 ${count} 条原件 · ${live.groups.length} 个分组 · ${compact ? '排除' : '保留'} ${excluded.length} 条未链接原件`;
+            save.disabled = submitted || Boolean(initial.unavailable.length);
+        }
+
+        save.addEventListener('click', () => {
+            if (submitted) return;
+            try {
+                check(!disposed && ticket === serial && sheet.overlay.isConnected, '面板已经关闭');
+                const latest = verify(live);
+                const parameters = automaticParameters(latest.settings);
+                check(!parameters.unavailable.length, '必要参数未读取，请使用手动模板');
+                check(signature(parameters.values) === initialParameters, '预设参数已经变化，请重新打开导出面板');
+
+                const value = name.value.trim();
+                check(value && value.length <= 150, '请填写有效的预设名称');
+                check(!/[\\/:*?"<>|]/.test(value), '名称中包含文件名不支持的符号');
+                check(value !== latest.preset, '请使用新的预设名称，避免覆盖原预设');
+                check(value !== '.' && value !== '..', '请使用有效的预设名称');
+
+                const base = { ...parameters.values, name: value, extensions: {} };
+                const output = makeOutput(base, latest, compact, value);
+                const fileInfo = validateTemplate(output);
+                check(!fileInfo.missing.size, '检测到失效引用，未导出');
+                check(fileInfo.prompts.size === latest.prompts.length - (compact ? excluded.length : 0), '最终原件数量校验失败');
+                check(signature(output.prompt_order) === signature(latest.orders), '排列或开关校验失败');
+                check(signature(output.extensions.ruruFolio.groups) === signature(latest.groups), '分组校验失败');
+
+                submitted = true;
+                update();
+                download(output, value);
+                closeMenu();
+                notify('已请求下载预设，请在手机文件中确认');
+            } catch (error) {
+                submitted = false;
+                update();
+                notify(error.message);
+            }
+        });
+
+        update();
+        sheet.body.scrollTop = 0;
+    }
+
     function exportPage(sheet, data, live, fileInfo, compact) {
         check(data.name.trim() === live.preset.trim(), '模板名称与当前预设不同，请选择当前预设导出的 JSON');
         check(fileInfo.slots.has(live.activeId), '模板中没有当前角色的排列，请检查是否选错文件');
@@ -347,7 +628,7 @@ export function createPresetTransfer(options) {
                 const output = makeOutput(data, latest, compact, value);
                 download(output, value);
                 closeMenu();
-                notify('已请求下载完整预设，请在手机文件中确认');
+                notify(compact ? '已请求下载精简分享版' : '已请求下载完整备份版');
             } catch (error) {
                 notify(error.message);
             }
@@ -457,6 +738,15 @@ export function createPresetTransfer(options) {
         }
 
         const ticket = ++serial;
+        if (mode === 'export') {
+            try {
+                automaticPage(sheet, live, ticket);
+            } catch (error) {
+                notify(error.message);
+            }
+            return;
+        }
+
         const labels = {
             full: '导出完整预设',
             compact: '导出精简分享版',

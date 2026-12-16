@@ -1327,17 +1327,9 @@ function updateGroupTokens(group, bar) {
 
         sheet.item(
             transfer,
-            '导出完整预设',
+            '导出预设',
             'fa-file-export',
-            () => presetTransfer.open(sheet, 'full'),
-            { arrow: true }
-        );
-
-        sheet.item(
-            transfer,
-            '导出精简分享版',
-            'fa-share-nodes',
-            () => presetTransfer.open(sheet, 'compact'),
+            () => presetTransfer.open(sheet, 'export'),
             { arrow: true }
         );
 
@@ -1357,7 +1349,7 @@ function updateGroupTokens(group, bar) {
             { arrow: true }
         );
 
-        const backup = sheet.section('个人分组');
+                const backup = sheet.section('个人分组');
 
         sheet.item(
             backup,
