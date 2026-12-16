@@ -14,8 +14,47 @@ export function readPersonal(name) {
     }
 }
 
+export function readEmbedded(settings, ids) {
+    const pack = settings?.extensions?.ruruFolio;
+    if (!pack || pack.schema !== 1 || !Array.isArray(pack.groups)) return null;
+
+    const available = new Set(ids);
+    const assigned = new Set();
+    const seen = new Set();
+    const groups = [];
+
+    for (const item of pack.groups) {
+        if (!item || typeof item.id !== 'string' || !item.id.trim() || seen.has(item.id) || typeof item.name !== 'string' || !item.name.trim() || !Array.isArray(item.members) || typeof item.enabled !== 'boolean' || typeof item.collapsed !== 'boolean') return null;
+        seen.add(item.id);
+
+        const members = new Set();
+        for (const id of item.members) {
+            if (typeof id !== 'string' || !id || members.has(id) || assigned.has(id)) return null;
+            members.add(id);
+            assigned.add(id);
+        }
+
+        const filtered = ids.filter(id => available.has(id) && members.has(id));
+        if (!filtered.length) continue;
+
+        groups.push({
+            id: 'folio-share:' + item.id,
+            name: item.name,
+            ids: filtered,
+            enabled: item.enabled,
+            collapsed: item.collapsed,
+            imported: true
+        });
+    }
+
+    return groups;
+}
+
 export function readOriginal(settings, ids) {
     const extensions = settings?.extensions || {};
+
+    const embedded = readEmbedded(settings, ids);
+    if (embedded !== null) return embedded;
 
     const source =
         extensions.baibaiToolkit?.presetPromptGroups ||
@@ -194,8 +233,8 @@ export function buildModel(settings, prompts, preset) {
         groups.set(group.id, {
             id: group.id,
             name: String(group.name || '未命名分组'),
-            enabled: true,
-            collapsed: false,
+            enabled: group.enabled !== false,
+            collapsed: group.collapsed === true,
             imported: false,
             children: []
         });

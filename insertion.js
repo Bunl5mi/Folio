@@ -720,6 +720,21 @@ const reserved = new Set(
             ) {
                 await pm.render(false);
 
+                const savedOrder = pm.getPromptOrderForCharacter(character);
+                const savedPrompts = settings.prompts;
+                if (
+                    !Array.isArray(savedOrder) ||
+                    !Array.isArray(savedPrompts) ||
+                    !same(savedOrder.map(entry => entry.identifier), expected) ||
+                    inserted.some(item => {
+                        const source = savedPrompts.find(entry => entry.identifier === item.id);
+                        return !source || source.content !== item.prompt.content || source.name !== item.prompt.name;
+                    })
+                ) {
+                    notify('保存后条目校验未通过，请检查当前预设');
+                    return;
+                }
+
                 notify(
                     confirmed
                         ? `已${relink ? '链接' : operation} ${inserted.length} 条提示词`

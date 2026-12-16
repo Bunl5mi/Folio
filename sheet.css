@@ -461,6 +461,137 @@
 
 
 
+/* 完整预设分享 */
+
+#folio-preset-root .fp-note {
+    padding: 9px 7px;
+    font-size: 12px;
+    line-height: 1.8;
+    opacity: .62;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fp-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    width: 100%;
+    padding: 8px 13px;
+    margin: 5px 0 12px;
+    background: var(--fo-soft);
+}
+
+#folio-preset-root .fp-stat {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    min-height: 34px;
+    font-size: 12.5px;
+    line-height: 1.6;
+}
+
+#folio-preset-root .fp-stat > span {
+    flex: 1;
+    min-width: 0;
+    opacity: .6;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fp-stat > strong {
+    flex-shrink: 0;
+    font-weight: 550;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+
+#folio-preset-root .fp-details {
+    display: block;
+    margin: 0;
+    padding: 0 7px;
+    border-top: .5px solid var(--fo-line);
+    border-radius: 0;
+}
+
+#folio-preset-root .fp-details summary {
+    min-height: 45px;
+    padding: 13px 0;
+    font-size: 13px;
+    line-height: 1.6;
+    cursor: pointer;
+    touch-action: manipulation;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fp-list {
+    max-height: 29dvh;
+    margin-bottom: 8px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+#folio-preset-root .fp-list-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    line-height: 1.55;
+    background: var(--fo-soft);
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#folio-preset-root .fp-list-row + .fp-list-row {
+    border-top: .5px solid var(--fo-line);
+}
+
+#folio-preset-root .fp-list-row small {
+    font-size: 10.5px;
+    opacity: .45;
+}
+
+#folio-preset-root .fp-field {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    margin: 14px 0;
+    width: 100%;
+}
+
+#folio-preset-root .fp-field > span {
+    padding: 0 5px;
+    font-size: 12px;
+    opacity: .6;
+}
+
+#folio-preset-root .fo-overlay .fp-field .fp-name {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 47px;
+    padding: 10px 13px;
+    margin: 0;
+    color: inherit;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.5;
+    border: 0;
+    border-radius: 0;
+    outline: 0;
+    background: var(--fo-soft);
+    box-shadow: none;
+}
+
+#folio-preset-root .fo-overlay .fp-field .fp-name:focus {
+    background: var(--fo-active);
+    outline: .5px solid var(--fo-line);
+    outline-offset: -1px;
+}
+
 /* 动画 */
 
 @keyframes fo-overlay-show {

@@ -3,6 +3,7 @@ import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
 import { createNativeTools } from './native.js';
+import { createPresetTransfer } from './preset-transfer.js';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -200,6 +201,7 @@ export function createTools(options) {
 const library = createLibrary(options);
 const removal = createRemoval(options);
 const nativeTools = createNativeTools(options);
+const presetTransfer = createPresetTransfer({ ...options, closeMenu });
 
 
 
@@ -365,7 +367,7 @@ const searchModule = createSearch({
 
         sheet.item(
             section,
-            '原生导入与导出',
+            '酒馆原生提示词工具',
             'fa-sliders',
             () => {
                 closeMenu();
@@ -1321,6 +1323,40 @@ function updateGroupTokens(group, bar) {
             subtitle
         );
 
+        const transfer = sheet.section('完整预设');
+
+        sheet.item(
+            transfer,
+            '导出完整预设',
+            'fa-file-export',
+            () => presetTransfer.open(sheet, 'full'),
+            { arrow: true }
+        );
+
+        sheet.item(
+            transfer,
+            '导出精简分享版',
+            'fa-share-nodes',
+            () => presetTransfer.open(sheet, 'compact'),
+            { arrow: true }
+        );
+
+        sheet.item(
+            transfer,
+            '检查预设文件',
+            'fa-file-circle-check',
+            () => presetTransfer.open(sheet, 'inspect'),
+            { arrow: true }
+        );
+
+        sheet.item(
+            transfer,
+            '从完整预设恢复分组',
+            'fa-folder-open',
+            () => presetTransfer.open(sheet, 'restore'),
+            { arrow: true }
+        );
+
         const backup = sheet.section('个人分组');
 
         sheet.item(
@@ -1379,6 +1415,7 @@ function updateGroupTokens(group, bar) {
     
 
     function reset() {
+        presetTransfer.reset();
         closeMenu();
         nativeTools.restore();
         searchModule.reset();
@@ -1391,6 +1428,7 @@ function dispose() {
 
     reset();
 
+    presetTransfer.dispose();
     library.dispose();
 searchModule.dispose();
 removal.dispose();

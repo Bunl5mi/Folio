@@ -694,10 +694,23 @@ if (
             }
 
             const amount = entries.length;
+            const latestOrder = pm.getPromptOrderForCharacter(character);
+            const latestPrompts = settings.prompts;
+
+            if (
+                !Array.isArray(latestOrder) ||
+                !Array.isArray(latestPrompts) ||
+                latestOrder.some(entry => selected.has(entry.identifier)) ||
+                (permanent && latestPrompts.some(item => selected.has(item.identifier))) ||
+                (!permanent && sources.some(source => !latestPrompts.some(item => item.identifier === source.identifier)))
+            ) {
+                notify('保存后条目状态不一致，请检查当前预设');
+                return;
+            }
 
             notify(
                 permanent
-                    ? `已永久删除 ${amount} 条提示词原件`
+                    ? `当前已删除 ${amount} 条原件，请使用 Folio 完整导出核对`
                     : `已解除 ${amount} 条链接，原件已保留`
             );
 

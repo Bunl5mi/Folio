@@ -1978,7 +1978,7 @@ tools?.dispose();
             const modules = await Promise.all([
     import('../../../openai.js'),
     import('../../../../script.js'),
-    import('./groups.js?v=0.2.0'),
+    import('./groups.js'),
     import('./actions.js?v=0.3.2'),
     import('./generation.js'),
 import('./drag.js'),
@@ -2044,6 +2044,14 @@ tools = modules[7].createTools({
     host,
     toolbar: find('.folio-toolbar'),
     itemsArea,
+
+    clearPresetFolds(preset) {
+        for (const key of folds.keys()) {
+            try {
+                if (JSON.parse(key)[0] === preset) folds.delete(key);
+            } catch {}
+        }
+    },
 
     buildInsertionModel: groupModule.buildModel,
 
