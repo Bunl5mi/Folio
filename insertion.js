@@ -1,3 +1,5 @@
+import { createExistingManager } from './existing.js';
+
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
 function create(tag, cls, text) {
@@ -350,6 +352,22 @@ export function createInsertion(options) {
             };
         }
 
+        if (target.type === 'groupBefore' || target.type === 'groupAfter') {
+            const group = model.groups.find(item => item.id === target.id);
+            if (!group) throw new Error('目标分组不存在');
+
+            const members = new Set(group.children.map(item => item.id));
+            const positions = ids.map((id, index) => members.has(id) ? index : -1).filter(index => index >= 0);
+            if (!positions.length) throw new Error('找不到分组成员');
+
+            const after = target.type === 'groupAfter';
+            return {
+                index: after ? Math.max(...positions) + 1 : Math.min(...positions),
+                groupId: null,
+                label: `「${group.name}」${after ? '下方' : '上方'}`
+            };
+        }
+
         if (target.type === 'group') {
             const group = model.groups.find(
                 item => item.id === target.id
@@ -406,7 +424,9 @@ export function createInsertion(options) {
     items,
     target,
     state,
-    newGroupName = null
+    newGroupName = null,
+    relink = false,
+    operation = '插入'
 ) {
 
         if (saving || isBusy() || disposed) return;
@@ -519,14 +539,32 @@ const reserved = new Set(
 );
 
 
+            const linkingIds = new Set();
+
             for (const item of items) {
                 let id;
 
-                do {
-                    id = uid();
-                } while (reserved.has(id));
-
-                reserved.add(id);
+                if (relink) {
+                    id = item.id;
+                    const source = pm.getPromptById(id);
+                    if (
+                        typeof id !== 'string' || !id ||
+                        !source || source !== item.source ||
+                        JSON.stringify(source) !== item.snapshot ||
+                        source.marker || source.readOnly ||
+                        source.system_prompt !== false ||
+                        ids.includes(id) || linkingIds.has(id) ||
+                        prompts.filter(entry => entry?.identifier === id).length !== 1
+                    ) {
+                        throw new Error('提示词已变化、受到保护或已经链接，请重新打开列表');
+                    }
+                    linkingIds.add(id);
+                } else {
+                    do {
+                        id = uid();
+                    } while (reserved.has(id));
+                    reserved.add(id);
+                }
 
                 const enabled =
                     state === 'on'
@@ -538,7 +576,7 @@ const reserved = new Set(
                 inserted.push({
                     id,
                     enabled,
-                    prompt: makePrompt(item, enabled)
+                    prompt: relink ? item.source : makePrompt(item, enabled)
                 });
 
                 assignments['p:' + id] =
@@ -556,6 +594,8 @@ const reserved = new Set(
             verify(session);
 
             for (const item of inserted) {
+                if (relink) continue;
+
                 pm.addPrompt(item.prompt, item.id);
 
                 const created = pm.getPromptById(item.id);
@@ -573,9 +613,13 @@ const reserved = new Set(
 
             if (
                 prompts.length !==
-                oldPrompts.length + inserted.length
+                oldPrompts.length + (relink ? 0 : inserted.length)
             ) {
                 throw new Error('原生提示词数量异常');
+            }
+
+            if (relink && !same(prompts, oldPrompts)) {
+                throw new Error('提示词原件发生变化');
             }
 
             order.splice(
@@ -678,7 +722,7 @@ const reserved = new Set(
 
                 notify(
                     confirmed
-                        ? `已插入 ${inserted.length} 条收藏`
+                        ? `已${relink ? '链接' : operation} ${inserted.length} 条提示词`
                         : '已提交插入，请核对保存结果'
                 );
             }
@@ -769,117 +813,170 @@ const reserved = new Set(
     }
 
     function chooseTarget(initial, collection = null) {
+        choose({ type: 'end' }, initial, collection);
+    }
 
-        try {
-            const session = context();
-            const body = openPanel('选择插入位置');
+    function mountLocation(body, session, initial, onChange) {
+        let target = { ...initial };
+        let destination = resolveTarget(session, target);
 
-            const search = create(
-                'input',
-                'fi-search'
-            );
+        const location = button('fi-location fi-location-button', '');
+        const info = create('span', 'fi-location-main');
+        const caption = create('span', 'fi-location-caption', '插入位置');
+        const label = create('span', 'fi-destination');
+        const owner = create('span', 'fi-owner');
+        const arrow = icon('fa-chevron-right');
+        info.append(caption, label);
+        location.append(info, owner, arrow);
+        body.appendChild(location);
 
-            search.type = 'search';
-            search.placeholder = '搜索分组或条目';
+        const hint = create('div', 'fi-hint');
+        body.appendChild(hint);
 
-            const list = create(
-                'div',
-                'fi-target-list'
-            );
+        function update() {
+            destination = resolveTarget(session, target);
+            label.textContent = destination.label;
+            owner.textContent = groupName(session.model, destination.groupId);
+            location.setAttribute('aria-label', '修改插入位置：' + destination.label);
+            const group = session.model.groups.find(item => item.id === destination.groupId);
+            hint.hidden = !group || groupEnabled(session.preset, group);
+            hint.textContent = hint.hidden ? '' : '目标分组当前已关闭';
+        }
 
-            body.append(search, list);
+        update();
 
-            function add(label, target, symbol) {
-                const row = button(
-                    'fi-target-row',
-                    ''
-                );
+        location.addEventListener('click', () => {
+            try {
+                verify(session);
+                if (saving || isBusy() || !body.isConnected) return;
 
-                row.append(
-                    icon(symbol),
-                    create('span', '', label)
-                );
+                const sheet = body.closest('.fl-sheet');
+                if (!sheet || sheet.querySelector('.fi-position-page')) return;
 
-                row.addEventListener('click', () => {
+                const header = sheet.querySelector('.fl-sheet-header');
+                const top = body.scrollTop;
+                const page = create('div', 'fl-sheet-body fi-position-page');
+                const nav = create('div', 'fi-position-header');
+                const back = button('fi-position-back', '‹ 返回');
+                nav.append(back, create('strong', '', '选择插入位置'));
+
+                const search = create('input', 'fi-search');
+                search.type = 'search';
+                search.placeholder = '搜索分组或条目';
+                search.setAttribute('aria-label', '搜索插入位置');
+
+                const list = create('div', 'fi-target-list');
+                const opened = new Set();
+                const ownerId = destination.groupId;
+                if (ownerId) opened.add(ownerId);
+
+                page.append(nav, search, list);
+                body.hidden = true;
+                if (header) header.hidden = true;
+                sheet.appendChild(page);
+
+                function leave() {
+                    page.remove();
+                    body.hidden = false;
+                    if (header) header.hidden = false;
+                    body.scrollTop = top;
+                }
+
+                function pick(next) {
                     try {
                         verify(session);
-
-                        choose(target, initial, collection);
+                        resolveTarget(session, next);
+                        target = { ...next };
+                        update();
+                        leave();
+                        onChange?.(target, destination);
                     } catch (error) {
                         notify(error.message);
                     }
-                });
+                }
 
-                list.appendChild(row);
+                function choice(parent, text, next) {
+                    const control = button('fi-side', text);
+                    control.setAttribute('aria-pressed', String(target.type === next.type && target.id === next.id));
+                    control.addEventListener('click', () => pick(next));
+                    parent.appendChild(control);
+                }
+
+                function edge(label, type, symbol) {
+                    const row = button('fi-target-row', '');
+                    row.append(icon(symbol), create('span', '', label));
+                    row.setAttribute('aria-pressed', String(target.type === type));
+                    row.addEventListener('click', () => pick({ type }));
+                    list.appendChild(row);
+                }
+
+                function promptRow(prompt, member) {
+                    const row = create('div', 'fi-position-row' + (member ? ' fi-position-member' : ''));
+                    row.appendChild(create('span', 'fi-position-name', prompt.name));
+                    choice(row, '上方', { type: 'before', id: prompt.id });
+                    choice(row, '下方', { type: 'after', id: prompt.id });
+                    list.appendChild(row);
+                }
+
+                function render(keep = false) {
+                    const scroll = keep ? list.scrollTop : 0;
+                    const word = search.value.trim().toLowerCase();
+                    list.replaceChildren();
+
+                    if (!word) {
+                        edge('预设最前方', 'start', 'fa-arrow-up');
+                        edge('预设最末尾', 'end', 'fa-arrow-down');
+                    }
+
+                    for (const item of session.model.items) {
+                        if (item.type === 'prompt') {
+                            if (item.prompt.name.toLowerCase().includes(word)) promptRow(item.prompt, false);
+                            continue;
+                        }
+
+                        const group = item.group;
+                        const match = group.name.toLowerCase().includes(word);
+                        const members = group.children.filter(prompt => match || prompt.name.toLowerCase().includes(word));
+                        if (!match && !members.length) continue;
+
+                        const row = create('div', 'fi-position-row fi-position-group');
+                        const title = button('fi-position-name', '');
+                        const expanded = Boolean(word) || opened.has(group.id);
+                        title.setAttribute('aria-expanded', String(expanded));
+                        title.append(icon(expanded ? 'fa-chevron-down' : 'fa-chevron-right'), create('span', '', group.name));
+                        title.addEventListener('click', () => {
+                            if (word) return;
+                            if (opened.has(group.id)) opened.delete(group.id);
+                            else opened.add(group.id);
+                            render(true);
+                        });
+                        row.appendChild(title);
+                        choice(row, '上方', { type: 'groupBefore', id: group.id });
+                        choice(row, '组内', { type: 'group', id: group.id });
+                        choice(row, '下方', { type: 'groupAfter', id: group.id });
+                        list.appendChild(row);
+                        if (expanded) members.forEach(prompt => promptRow(prompt, true));
+                    }
+
+                    if (!list.childElementCount) list.appendChild(create('div', 'fi-empty', '没有找到相关位置'));
+                    list.scrollTop = scroll;
+                }
+
+                back.addEventListener('click', leave);
+                search.addEventListener('input', () => render());
+                render();
+            } catch (error) {
+                notify(error.message);
             }
+        });
 
-            function render() {
-                const word = search.value
-                    .trim()
-                    .toLowerCase();
-
-                list.replaceChildren();
-
-                if (!word) {
-                    add(
-                        '预设最前方',
-                        { type: 'start' },
-                        'fa-arrow-up'
-                    );
-
-                    add(
-                        '预设最末尾',
-                        { type: 'end' },
-                        'fa-arrow-down'
-                    );
-                }
-
-                for (const item of session.model.items) {
-                    if (item.type !== 'group') continue;
-
-                    const group = item.group;
-
-                    if (
-                        !group.name
-                            .toLowerCase()
-                            .includes(word)
-                    ) continue;
-
-                    add(
-                        `${group.name} · 分组末尾`,
-                        {
-                            type: 'group',
-                            id: group.id
-                        },
-                        'fa-folder'
-                    );
-                }
-
-                for (const prompt of flatten(session.model)) {
-                    if (
-                        !prompt.name
-                            .toLowerCase()
-                            .includes(word)
-                    ) continue;
-
-                    add(
-                        `${prompt.name} · 下方`,
-                        {
-                            type: 'after',
-                            id: prompt.id
-                        },
-                        'fa-align-left'
-                    );
-                }
-            }
-
-            search.addEventListener('input', render);
-
-            render();
-
-        } catch (error) {
-            notify(error.message);
-        }
+        return {
+            location,
+            owner,
+            hint,
+            get target() { return target; },
+            get destination() { return destination; }
+        };
     }
 
     function choose(
@@ -931,28 +1028,16 @@ const reserved = new Set(
                 );
             }
 
-            const location = create(
-                'div',
-                'fi-location'
-            );
-
-            location.append(
-                create(
-                    'span',
-                    'fi-destination',
-                    destination.label
-                ),
-                create(
-                    'span',
-                    'fi-owner',
-                    groupName(
-                        session.model,
-                        destination.groupId
-                    )
-                )
-            );
-
-            body.appendChild(location);
+            const picker = mountLocation(body, session, target, (next, resolved) => {
+                target = next;
+                Object.assign(destination, resolved);
+                confirmedDuplicates = false;
+                picker.hint.hidden = true;
+                if (structure?.value === 'group') picker.owner.textContent = '新建独立分组';
+                update();
+            });
+            const location = picker.location;
+            picker.hint.hidden = true;
 
 let structure = null;
 let collectionName = null;
@@ -998,10 +1083,11 @@ if (collection) {
             );
     }
 
-    structure.addEventListener(
-        'change',
-        updateStructure
-    );
+    structure.addEventListener('change', () => {
+        updateStructure();
+        confirmedDuplicates = false;
+        update();
+    });
 
     updateStructure();
 }
@@ -1592,28 +1678,10 @@ function newPrompt(target) {
 
         const body = openPanel('新建提示词');
 
-        const location = create(
-            'div',
-            'fi-location'
-        );
-
-        location.append(
-            create(
-                'span',
-                'fi-destination',
-                destination.label
-            ),
-            create(
-                'span',
-                'fi-owner',
-                groupName(
-                    session.model,
-                    destination.groupId
-                )
-            )
-        );
-
-        body.appendChild(location);
+        mountLocation(body, session, target, (next, resolved) => {
+            target = next;
+            Object.assign(destination, resolved);
+        });
 
         const name = field(
             body,
@@ -1748,25 +1816,6 @@ function newPrompt(target) {
 
         updateDepth();
 
-        if (destination.groupId) {
-            const group = session.model.groups.find(
-                item => item.id === destination.groupId
-            );
-
-            if (
-                group &&
-                !groupEnabled(session.preset, group)
-            ) {
-                body.appendChild(
-                    create(
-                        'div',
-                        'fi-hint',
-                        '目标分组当前已关闭'
-                    )
-                );
-            }
-        }
-
         footer(body, '创建条目', async () => {
             if (saving || isBusy()) return;
 
@@ -1828,7 +1877,10 @@ function newPrompt(target) {
                     session,
                     [item],
                     target,
-                    state.value
+                    state.value,
+                    null,
+                    false,
+                    '创建'
                 );
             } finally {
                 if (body.isConnected) {
@@ -1843,6 +1895,16 @@ function newPrompt(target) {
     }
 }
 
+
+    const existingManager = createExistingManager({
+        ...options,
+        context,
+        verify,
+        mountLocation,
+        link(session, items, target, state) {
+            return insert(session, items, target, state, null, true, '链接');
+        }
+    });
 
     function onGroupAction(event) {
         const { action, group } = event.detail || {};
@@ -1876,6 +1938,7 @@ if (action === 'create') {
 
     function dispose() {
         disposed = true;
+        existingManager.dispose();
 
         stylesheet.remove();
 
@@ -1889,6 +1952,10 @@ if (action === 'create') {
     choose,
     duplicatePrompt,
     newPrompt,
+
+    openExisting() {
+        existingManager.open();
+    },
 
     createIndependent() {
         newPrompt({

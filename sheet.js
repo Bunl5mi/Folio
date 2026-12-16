@@ -155,13 +155,17 @@ export function openSheet(options) {
             true
         );
 
-        overlay.remove();
+        try {
+            beforeClose?.();
+        } finally {
+            overlay.remove();
 
-if (activeSheet === api) {
-    activeSheet = null;
-}
+            if (activeSheet === api) {
+                activeSheet = null;
+            }
 
-onClose?.();
+            onClose?.();
+        }
 
     }
 

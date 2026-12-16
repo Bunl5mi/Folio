@@ -70,15 +70,45 @@
     overflow-y: auto;
 }
 
-#folio-preset-root .fi-location {
+#folio-preset-root .fl-overlay .fi-location-button {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: space-between;
     flex-shrink: 0;
-    gap: 15px;
-    padding: 3px 2px 15px;
+    gap: 12px;
+    width: 100%;
+    min-height: 59px;
+    margin: 0 0 13px;
+    padding: 10px 13px;
+    background: var(--fl-soft);
     font-size: 13px;
-    line-height: 1.6;
+    line-height: 1.55;
+    text-align: left;
+}
+
+#folio-preset-root .fi-location-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+#folio-preset-root .fi-location-caption {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: .48;
+}
+
+#folio-preset-root .fi-location-button > .fa-solid {
+    flex-shrink: 0;
+    font-size: 10px;
+    opacity: .42;
+}
+
+#folio-preset-root .fi-location-button .fi-destination {
+    font-size: 13.5px;
+    font-weight: 550;
 }
 
 #folio-preset-root .fi-destination {
@@ -347,8 +377,8 @@
 
 #folio-preset-root
 .fl-overlay .fi-body .fl-field select {
-    font-size: 13px;
-    min-height: 41px;
+    font-size: 16px;
+    min-height: 43px;
 }
 
 #folio-preset-root
@@ -384,6 +414,171 @@
 ) {
     pointer-events: none;
     opacity: .35;
+}
+
+/* 插入位置与已有提示词 */
+
+#folio-preset-root .fi-position-page {
+    display: flex;
+    flex-direction: column;
+    height: min(70dvh, 680px);
+    min-height: 0;
+}
+
+#folio-preset-root .fi-position-header {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 17px;
+    min-height: 46px;
+    margin-bottom: 10px;
+}
+
+#folio-preset-root .fi-position-header strong {
+    font-size: 17px;
+    font-weight: 600;
+}
+
+#folio-preset-root .fl-overlay .fi-position-back {
+    min-height: 42px;
+    padding: 0 5px;
+    font-size: 13px;
+    opacity: .6;
+}
+
+#folio-preset-root .fi-position-page .fi-target-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    padding-bottom: 6px;
+    overflow-anchor: none;
+}
+
+#folio-preset-root .fi-position-row {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    padding: 2px 3px 2px 11px;
+}
+
+#folio-preset-root .fi-position-group {
+    margin: 4px 0;
+    background: var(--fl-soft);
+}
+
+#folio-preset-root .fi-position-member {
+    padding-left: 26px;
+}
+
+#folio-preset-root .fi-position-row .fi-position-name {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+    min-height: 40px;
+    padding: 5px 3px;
+    font-size: 13px;
+    line-height: 1.55;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fi-position-group .fi-position-name {
+    font-weight: 550;
+}
+
+#folio-preset-root .fi-position-name > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fi-position-name > .fa-solid {
+    width: 11px;
+    flex-shrink: 0;
+    font-size: 10px;
+    opacity: .5;
+}
+
+#folio-preset-root .fl-overlay .fi-side {
+    flex: 0 0 41px;
+    width: 41px;
+    min-height: 42px;
+    padding: 0 2px;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    opacity: .62;
+}
+
+#folio-preset-root .fl-overlay .fi-side[aria-pressed="true"],
+#folio-preset-root .fl-overlay .fi-target-row[aria-pressed="true"] {
+    background: var(--fl-active);
+    opacity: 1;
+    font-weight: 550;
+}
+
+#folio-preset-root .fe-body .fe-list {
+    max-height: 35dvh;
+    min-height: 120px;
+}
+
+#folio-preset-root .fe-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+}
+
+#folio-preset-root .fe-row + .fe-row {
+    border-top: .5px solid var(--fl-line);
+}
+
+#folio-preset-root .fe-row .fi-row {
+    flex: 1;
+    min-width: 0;
+    padding: 10px 8px;
+}
+
+#folio-preset-root .fl-overlay .fe-action {
+    flex: 0 0 37px;
+    width: 37px;
+    min-height: 44px;
+    font-size: 12.5px;
+    opacity: .55;
+}
+
+#folio-preset-root .fl-overlay .fe-action.fe-danger {
+    color: #bd7373;
+    opacity: .85;
+}
+
+#folio-preset-root .fe-editor {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+@media (max-height: 520px) {
+    #folio-preset-root .fi-position-page {
+        height: 72dvh;
+    }
+
+    #folio-preset-root .fe-body .fe-list {
+        min-height: 90px;
+    }
+
+    #folio-preset-root .fi-position-header {
+        margin-bottom: 4px;
+        min-height: 38px;
+    }
 }
 
 @media (max-width: 390px) {

@@ -1,148 +1,81 @@
 export function createNativeTools(options) {
-    const {
-        host,
-        notify
-    } = options;
+    const { host, notify, getModel, getPreset, isBusy } = options;
 
-    let borrowed = null;
-    let placeholder = null;
-    let previousParent = null;
-    let previousNext = null;
     let disposed = false;
+    let current = null;
+    let bar = null;
+    let observer = null;
 
     function findFooter() {
-        if (borrowed?.isConnected) {
-            return borrowed;
-        }
+        const manager = document.querySelector('#completion_prompt_manager');
+        const select = manager?.querySelector('#completion_prompt_manager_footer_append_prompt');
+        const footer = select?.closest('.completion_prompt_manager_footer');
 
-        const manager = document.querySelector(
-            '#completion_prompt_manager'
-        );
-
-        if (!manager) return null;
-
-        const select = manager.querySelector(
-            '#completion_prompt_manager_footer_append_prompt'
-        );
-
-        const footer = select?.closest(
-            '.completion_prompt_manager_footer'
-        );
-
-        if (
-            !footer ||
-            footer.contains(host) ||
-            host.contains(footer)
-        ) {
-            return null;
-        }
-
+        if (!footer || !footer.isConnected || host.contains(footer)) return null;
         return footer;
     }
 
     function restore() {
-        if (!borrowed) return;
-
-        const footer = borrowed;
-
-        footer.classList.remove(
-            'fn-borrowed'
-        );
-
-        const manager = document.querySelector(
-            '#completion_prompt_manager'
-        );
-
-        const replacement = manager
-            ? [...manager.querySelectorAll(
-                '.completion_prompt_manager_footer'
-            )].find(node =>
-                node !== footer &&
-                node.querySelector(
-                    '#completion_prompt_manager_footer_append_prompt'
-                )
-            )
-            : null;
-
-        if (replacement) {
-            footer.remove();
-        } else if (placeholder?.isConnected) {
-            placeholder.replaceWith(footer);
-        } else if (
-            previousParent?.isConnected
-        ) {
-            if (
-                previousNext &&
-                previousNext.parentNode ===
-                    previousParent
-            ) {
-                previousParent.insertBefore(
-                    footer,
-                    previousNext
-                );
-            } else {
-                previousParent.appendChild(
-                    footer
-                );
-            }
-        }
-
-        placeholder?.remove();
-
-        borrowed = null;
-        placeholder = null;
-        previousParent = null;
-        previousNext = null;
+        observer?.disconnect();
+        observer = null;
+        current?.classList.remove('fn-native-visible');
+        current = null;
+        bar?.remove();
+        bar = null;
     }
 
-    function mount(container) {
-        if (disposed) return false;
+    function open() {
+        if (disposed || isBusy() || !getModel() || getModel().preset !== getPreset()) {
+            notify('请等待预设同步完成');
+            return;
+        }
 
         restore();
 
         const footer = findFooter();
-
-        if (!footer || !footer.parentNode) {
-            return false;
+        if (!footer) {
+            notify('未找到原生提示词工具，请重新打开预设页面');
+            return;
         }
 
-        previousParent = footer.parentNode;
-        previousNext = footer.nextSibling;
+        current = footer;
+        footer.classList.add('fn-native-visible');
 
-        placeholder = document.createComment(
-            'Folio'
-        );
+        bar = document.createElement('div');
+        bar.className = 'fn-native-bar';
 
-        footer.before(placeholder);
+        const title = document.createElement('span');
+        title.textContent = '原生提示词工具';
 
-        borrowed = footer;
-
-        try {
-            footer.classList.add(
-                'fn-borrowed'
-            );
-
-            container.appendChild(footer);
-
-            return true;
-        } catch {
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.textContent = '收起 ×';
+        close.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
             restore();
+            host.querySelector('.folio-toolbar')?.scrollIntoView({ block: 'nearest' });
+        });
 
-            notify('原生工具栏暂时无法打开');
+        bar.append(title, close);
+        footer.before(bar);
 
-            return false;
-        }
+        const manager = document.querySelector('#completion_prompt_manager');
+        observer = new MutationObserver(() => {
+            if (!footer.isConnected || findFooter() !== footer) restore();
+        });
+        if (manager) observer.observe(manager, { childList: true, subtree: true });
+
+        requestAnimationFrame(() => {
+            if (disposed || current !== footer) return;
+            footer.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        });
     }
 
     function dispose() {
-        restore();
-
         disposed = true;
+        restore();
     }
 
-    return {
-        mount,
-        restore,
-        dispose
-    };
+    return { open, restore, dispose };
 }

@@ -350,48 +350,33 @@ const searchModule = createSearch({
     }
 
     function mountNativeSection(sheet) {
-        const section = sheet.section('原生提示词管理');
+        const section = sheet.section('提示词管理');
 
-        const container = create('div', 'fn-container');
+        sheet.item(
+            section,
+            '已有提示词',
+            'fa-link',
+            () => {
+                closeMenu();
+                library.openExisting();
+            },
+            { arrow: true }
+        );
 
-        section.appendChild(container);
-
-        if (!nativeTools.mount(container)) {
-            container.appendChild(
-                create('div', 'fn-empty', '原生提示词工具暂未就绪')
-            );
-
-            return;
-        }
-
-        container.addEventListener('click', event => {
-            const action = event.target.closest(
-                'a[role="button"], button'
-            );
-
-            if (!action) return;
-
-            window.setTimeout(() => {
-                if (menu?.sheet === sheet) {
-                    closeMenu();
-                }
-            }, 0);
-        });
+        sheet.item(
+            section,
+            '展开原生工具栏',
+            'fa-sliders',
+            () => {
+                closeMenu();
+                nativeTools.open();
+            },
+            { arrow: true }
+        );
     }
 
     function openNativeManager() {
-        if (disposed || isBusy()) {
-            notify('请等待预设同步完成');
-            return;
-        }
-
-        const sheet = openToolbarSheet(
-            moreButton,
-            '原生提示词管理',
-            '选择提示词后使用下方原生操作'
-        );
-
-        mountNativeSection(sheet);
+        library.openExisting();
     }
 
     plusButton.addEventListener('click', event => {
@@ -1395,10 +1380,11 @@ function updateGroupTokens(group, bar) {
     
 
     function reset() {
-    closeMenu();
-    searchModule.reset();
-    library.close();
-}
+        closeMenu();
+        nativeTools.restore();
+        searchModule.reset();
+        library.close();
+    }
 
 
 function dispose() {

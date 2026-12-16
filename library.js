@@ -1413,6 +1413,10 @@ return {
     close,
     dispose,
 
+    openExisting() {
+        insertion.openExisting();
+    },
+
     createIndependent() {
         insertion.createIndependent();
     },

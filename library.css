@@ -389,7 +389,30 @@
 }
 
 #folio-preset-root .fl-field select {
-    font-size: 14px;
+    appearance: none !important;
+    -webkit-appearance: none !important;
+    background-image: none !important;
+    font-size: 16px;
+    padding-right: 36px;
+    cursor: pointer;
+}
+
+#folio-preset-root .fl-field:has(> select) {
+    position: relative;
+}
+
+#folio-preset-root .fl-field:has(> select)::after {
+    content: '';
+    position: absolute;
+    right: 16px;
+    bottom: 19px;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    opacity: .45;
+    pointer-events: none;
 }
 
 #folio-preset-root .fl-field textarea {
