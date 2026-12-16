@@ -459,6 +459,108 @@
     );
 }
 
+/* 原生提示词工具 */
+
+#folio-preset-root .fn-container {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    padding: 8px 5px 4px;
+}
+
+#folio-preset-root
+.fn-container .completion_prompt_manager_footer.fn-borrowed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#folio-preset-root
+.fn-container
+#completion_prompt_manager_footer_append_prompt {
+    appearance: auto;
+    -webkit-appearance: auto;
+    display: block;
+    flex: 1 0 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 45px;
+    margin: 0 0 7px;
+    padding: 0 12px;
+    background-color: var(--fo-soft);
+    color: inherit;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.5;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+    text-shadow: none;
+    text-overflow: ellipsis;
+}
+
+#folio-preset-root
+.fn-container .fn-borrowed > .menu_button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 36px;
+    min-width: 34px;
+    min-height: 46px;
+    margin: 0;
+    padding: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 15px;
+    text-shadow: none;
+    opacity: .7;
+    cursor: pointer;
+    touch-action: manipulation;
+    text-decoration: none;
+}
+
+#folio-preset-root
+.fn-container .fn-borrowed > .menu_button:active {
+    opacity: .3;
+}
+
+#folio-preset-root
+.fn-container .fn-borrowed > .menu_button.caution {
+    color: var(--fo-danger);
+}
+
+#folio-preset-root
+.fn-container .fn-borrowed > .menu_button.disabled,
+#folio-preset-root
+.fn-container .fn-borrowed > .menu_button[aria-disabled="true"] {
+    opacity: .25;
+    pointer-events: none;
+}
+
+#folio-preset-root .fn-empty {
+    padding: 23px 10px;
+    font-size: 13px;
+    line-height: 1.65;
+    text-align: center;
+    opacity: .45;
+}
+
 /* 动画 */
 
 @keyframes fo-overlay-show {
