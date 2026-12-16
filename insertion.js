@@ -1890,7 +1890,18 @@ if (action === 'create') {
     duplicatePrompt,
     newPrompt,
 
+    createIndependent() {
+        newPrompt({
+            type: 'end'
+        });
+    },
+
+    insertFromLibrary() {
+        chooseTarget([]);
+    },
+
     insertItem(item) {
+
 
             chooseTarget([item.id]);
         },
