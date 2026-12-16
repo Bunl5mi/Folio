@@ -1,3 +1,5 @@
+import { confirmSheet } from './sheet.js';
+
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
 function collect(model) {
@@ -110,7 +112,9 @@ export function createRemoval(options) {
     } = options;
 
     let disposed = false;
-    let saving = false;
+let saving = false;
+let confirmationController = null;
+
 
     function prepare(entries, group, permanent) {
         if (disposed || saving || isBusy()) {
@@ -393,49 +397,74 @@ export function createRemoval(options) {
         return JSON.stringify(data);
     }
 
-    function confirmation(entries, group, permanent) {
-        const amount = entries.length;
+async function confirmation(
+    entries,
+    group,
+    permanent
+) {
+    confirmationController?.abort();
 
-        if (group) {
-            const names = entries
-                .slice(0, 5)
-                .map(item => '· ' + item.name)
-                .join('\n');
+    const controller = new AbortController();
 
-            const more = amount > 5
-                ? `\n……另有 ${amount - 5} 条`
-                : '';
+    confirmationController = controller;
 
-            return [
-                permanent
-                    ? '删除整个分组'
-                    : '整组解除链接',
-                '',
-                `分组：${group.name}`,
-                `涉及成员：${amount} 条`,
-                '',
-                names + more,
-                '',
-                permanent
-                    ? '将删除分组及全部成员原件，无法通过重新链接恢复。'
-                    : '将移除分组及当前排列中的成员，保留提示词原件。',
-                '',
-                '收藏库原件不受影响。'
-            ].join('\n');
-        }
+    const title = group
+        ? permanent
+            ? '删除整个分组'
+            : '整组解除链接'
+        : permanent
+            ? '删除条目'
+            : '解除链接';
 
-        return [
-            permanent ? '删除提示词' : '解除链接',
-            '',
-            `「${entries[0].name}」`,
-            '',
-            permanent
-                ? '将删除提示词原件，无法通过重新链接恢复。'
-                : '仅从当前排列移除，可以通过原生插入功能重新链接。',
-            '',
-            '收藏库原件不受影响。'
-        ].join('\n');
+    const subtitle = group
+        ? `${group.name} · ${entries.length} 条提示词`
+        : entries[0].name;
+
+    let message = '';
+
+    if (group && permanent) {
+        message =
+            '将永久删除分组及以上全部提示词原件。\n' +
+            '删除后无法通过重新链接恢复。\n\n' +
+            '收藏库中的原件不受影响。';
+    } else if (group) {
+        message =
+            '将移除分组及当前排列中的全部成员。\n' +
+            '提示词原件保留，可以重新链接。\n\n' +
+            '收藏库中的原件不受影响。';
+    } else if (permanent) {
+        message =
+            '将永久删除此提示词原件。\n' +
+            '删除后无法通过重新链接恢复。\n\n' +
+            '收藏库中的原件不受影响。';
+    } else {
+        message =
+            '仅从当前预设排列中移除此条目。\n' +
+            '提示词原件保留，可以重新链接。';
     }
+
+    try {
+        return await confirmSheet({
+            host,
+            title,
+            subtitle,
+            message,
+            names: group
+                ? entries.map(item => item.name)
+                : [],
+            confirmText: permanent
+                ? '确认删除'
+                : '确认解除',
+            danger: permanent,
+            signal: controller.signal
+        });
+    } finally {
+        if (confirmationController === controller) {
+            confirmationController = null;
+        }
+    }
+}
+
 
     async function execute(entries, group, permanent) {
         if (disposed || saving || isBusy()) return;
@@ -449,15 +478,19 @@ export function createRemoval(options) {
                 permanent
             );
 
-            const accepted = window.confirm(
-                confirmation(
-                    entries,
-                    group,
-                    permanent
-                )
-            );
+            const accepted = await confirmation(
+    entries,
+    group,
+    permanent
+);
 
-            if (!accepted) return;
+if (
+    !accepted ||
+    disposed ||
+    saving ||
+    isBusy()
+) return;
+
 
             const checked = prepare(
                 entries,
@@ -789,9 +822,13 @@ export function createRemoval(options) {
     );
 
     function dispose() {
-        disposed = true;
+    disposed = true;
 
-        host.removeEventListener(
+    confirmationController?.abort();
+    confirmationController = null;
+
+    host.removeEventListener(
+
             'folio-removal-group',
             onGroupAction
         );
