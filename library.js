@@ -1413,7 +1413,16 @@ return {
     close,
     dispose,
 
+    createIndependent() {
+        insertion.createIndependent();
+    },
+
+    insertFromLibrary() {
+        insertion.insertFromLibrary();
+    },
+
     duplicatePrompt(prompt) {
+
         insertion.duplicatePrompt(prompt);
     },
 
