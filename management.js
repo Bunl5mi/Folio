@@ -1,4 +1,5 @@
 import { createSelection } from './selection.js';
+import { openSheet } from './sheet.js';
 
 const KEY = 'ruru_folio_personal_v2';
 
@@ -77,17 +78,20 @@ const selection = createSelection(options);
     }
 
     function closeMenu() {
-        if (!opened) return;
+    if (!opened) return;
 
-        opened.menu.remove();
+    const current = opened;
 
-        opened.button.setAttribute(
-            'aria-expanded',
-            'false'
-        );
+    opened = null;
 
-        opened = null;
-    }
+    current.button.setAttribute(
+        'aria-expanded',
+        'false'
+    );
+
+    current.sheet.close();
+}
+
 
     function cancelEdit() {
         if (!editing) return;
@@ -367,248 +371,252 @@ const selection = createSelection(options);
         );
     }
 
-    function open(button, header, group, preset) {
-        if (opened?.button === button) {
+function open(button, header, group, preset) {
+    if (opened?.button === button) {
+        closeMenu();
+        return;
+    }
+
+    close();
+
+    if (!valid(preset, group)) return;
+
+    const host = options.toolbar.closest(
+        '#folio-preset-root'
+    );
+
+    if (!host) {
+        notify('未找到 Folio 主界面');
+        return;
+    }
+
+    const enabled = group.children.filter(
+        item => item.enabled
+    );
+
+    let amount = 0;
+    let unknown = false;
+
+    for (const prompt of enabled) {
+        const value = String(
+            prompt.tokens ?? ''
+        ).replace(/[,，\s]/g, '');
+
+        if (/^\d+$/.test(value)) {
+            amount += Number(value);
+        } else {
+            unknown = true;
+        }
+    }
+
+    const tokenText = unknown
+        ? amount
+            ? `${amount}+ Tokens`
+            : 'Tokens 暂未获取'
+        : `${amount} Tokens`;
+
+    const subtitle =
+        `${enabled.length}/${group.children.length} 条` +
+        ` · ${tokenText}`;
+
+    const sheet = openSheet({
+        host,
+        title: group.name,
+        subtitle,
+        onClose() {
+            button.setAttribute(
+                'aria-expanded',
+                'false'
+            );
+
+            if (opened?.button === button) {
+                opened = null;
+            }
+        }
+    });
+
+    const menu = sheet.body;
+
+    opened = {
+        menu,
+        sheet,
+        button
+    };
+
+    button.setAttribute(
+        'aria-expanded',
+        'true'
+    );
+
+    function run(action) {
+        if (!valid(preset, group)) {
             closeMenu();
+
+            notify('分组已变化，请重新操作');
             return;
         }
 
-        close();
-
-        if (!valid(preset, group)) return;
-
-        const menu = create(
-            'div',
-            'folio-group-menu'
-        );
-
-        menuItem(
-    menu,
-    '重命名分组',
-    'fa-pencil',
-    () => rename(header, group, preset)
-);
-
-menuItem(
-    menu,
-    '新建组内条目',
-    'fa-square-plus',
-    () => {
         closeMenu();
 
-        options.toolbar
-            .closest('#folio-preset-root')
-            ?.dispatchEvent(
+        action();
+    }
+
+    function libraryAction(action) {
+        run(() => {
+            host.dispatchEvent(
                 new CustomEvent(
                     'folio-library-group',
                     {
                         detail: {
-                            action: 'create',
+                            action,
                             group
                         }
                     }
                 )
             );
+        });
     }
-);
 
-menuItem(
-    menu,
-    '添加已有条目',
-    'fa-plus',
-    () => {
-        closeMenu();
-
-        selection.open('add', group);
-    }
-);
-
-
-menuItem(
-    menu,
-    '管理条目',
-    'fa-list-check',
-    () => {
-        closeMenu();
-        selection.open('manage', group);
-    }
-);
-
-menuItem(
-    menu,
-    '从收藏库添加',
-    'fa-bookmark',
-    () => {
-        if (!valid(preset, group)) return;
-
-        closeMenu();
-
-        options.toolbar
-            .closest('#folio-preset-root')
-            ?.dispatchEvent(
-                new CustomEvent(
-                    'folio-library-group',
-                    {
-                        detail: {
-                            action: 'insert',
-                            group
-                        }
-                    }
-                )
-            );
-    }
-);
-
-menuItem(
-    menu,
-    '收藏整个分组',
-    'fa-folder-plus',
-    () => {
-        if (!valid(preset, group)) return;
-
-        closeMenu();
-
-        options.toolbar
-            .closest('#folio-preset-root')
-            ?.dispatchEvent(
-                new CustomEvent(
-                    'folio-library-group',
-                    {
-                        detail: {
-                            action: 'capture',
-                            group
-                        }
-                    }
-                )
-            );
-    }
-);
-
-menuItem(
-    menu,
-    '整组解除链接',
-    'fa-link-slash',
-    () => {
-        closeMenu();
-
-        options.toolbar
-            .closest('#folio-preset-root')
-            ?.dispatchEvent(
+    function removalAction(action) {
+        run(() => {
+            host.dispatchEvent(
                 new CustomEvent(
                     'folio-removal-group',
                     {
                         detail: {
-                            action: 'detach',
+                            action,
                             group
                         }
                     }
                 )
             );
+        });
     }
-);
 
-menuItem(
-    menu,
-    '删除整个分组',
-    'fa-trash-can',
-    () => {
-        closeMenu();
+    sheet.quick([
+        {
+            label: '重命名',
+            icon: 'fa-pencil',
+            action: () => run(() =>
+                rename(header, group, preset)
+            )
+        },
+        {
+            label: '新建',
+            icon: 'fa-square-plus',
+            action: () =>
+                libraryAction('create')
+        },
+        {
+            label: '收藏',
+            icon: 'fa-bookmark',
+            action: () =>
+                libraryAction('capture')
+        },
+        {
+            label: '管理',
+            icon: 'fa-list-check',
+            action: () => run(() =>
+                selection.open('manage', group)
+            )
+        }
+    ]);
 
-        options.toolbar
-            .closest('#folio-preset-root')
-            ?.dispatchEvent(
-                new CustomEvent(
-                    'folio-removal-group',
-                    {
-                        detail: {
-                            action: 'delete',
-                            group
-                        }
-                    }
+    const members = sheet.section(
+        '添加条目'
+    );
+
+    sheet.item(
+        members,
+        '添加已有条目',
+        'fa-plus',
+        () => run(() =>
+            selection.open('add', group)
+        ),
+        { arrow: true }
+    );
+
+    sheet.item(
+        members,
+        '从收藏库添加',
+        'fa-bookmark',
+        () => libraryAction('insert'),
+        { arrow: true }
+    );
+
+    const operations = sheet.section(
+        '分组操作'
+    );
+
+    try {
+        const data = readData();
+
+        const record = data[
+            presetKey(preset)
+        ];
+
+        if (
+            group.imported &&
+            record?.names?.['g:' + group.id]
+        ) {
+            sheet.item(
+                operations,
+                '恢复原名称',
+                'fa-rotate-left',
+                () => run(() =>
+                    restoreName(group, preset)
                 )
             );
+        }
+    } catch (error) {
+        notify(error.message);
     }
-);
 
-if (menu.lastElementChild) {
-    menu.lastElementChild.style.color = '#c37373';
+    sheet.item(
+        operations,
+        '解散分组',
+        'fa-folder-minus',
+        () => {
+            if (!valid(preset, group)) {
+                closeMenu();
+                return;
+            }
+
+            sheet.setTitle(
+                '解散分组',
+                group.name
+            );
+
+            try {
+                confirmDissolve(
+                    menu,
+                    group,
+                    preset
+                );
+            } catch (error) {
+                notify(error.message);
+            }
+        }
+    );
+
+    const danger = sheet.section();
+
+    sheet.item(
+        danger,
+        '整组解除链接',
+        'fa-link-slash',
+        () => removalAction('detach')
+    );
+
+    sheet.item(
+        danger,
+        '删除整个分组',
+        'fa-trash-can',
+        () => removalAction('delete'),
+        { danger: true }
+    );
 }
 
-
-
-
-        try {
-            const data = readData();
-
-            const record =
-                data[presetKey(preset)];
-
-            if (
-                group.imported &&
-                record?.names?.['g:' + group.id]
-            ) {
-                menuItem(
-                    menu,
-                    '恢复原名称',
-                    'fa-rotate-left',
-                    () => restoreName(group, preset)
-                );
-            }
-        } catch (error) {
-            notify(error.message);
-            return;
-        }
-
-        menuItem(
-            menu,
-            '解散分组',
-            'fa-link-slash',
-            () => {
-                try {
-                    confirmDissolve(
-                        menu,
-                        group,
-                        preset
-                    );
-                } catch (error) {
-                    notify(error.message);
-                }
-            }
-        ).classList.add('folio-menu-danger');
-
-        button.parentElement.appendChild(menu);
-
-        button.setAttribute(
-            'aria-expanded',
-            'true'
-        );
-
-        opened = {
-            menu,
-            button
-        };
-
-        const rect = menu.getBoundingClientRect();
-
-        const scrollBox = button.closest(
-            '#folio-preset-root'
-        );
-
-        if (
-            rect.bottom > window.innerHeight - 12 &&
-            button.getBoundingClientRect().top >
-                rect.height + 12
-        ) {
-            menu.classList.add('folio-menu-above');
-        }
-
-        if (
-            scrollBox &&
-            rect.left < 4
-        ) {
-            menu.style.right = '2px';
-        }
-    }
 
     function addGroupMenu(bar, header, group) {
         const preset = getModel()?.preset;
@@ -653,15 +661,6 @@ if (menu.lastElementChild) {
         }
     }
 
-    function outside(event) {
-        if (
-            opened &&
-            !opened.menu.contains(event.target) &&
-            !opened.button.contains(event.target)
-        ) {
-            closeMenu();
-        }
-    }
 
     function keyboard(event) {
         if (event.key === 'Escape') {
@@ -669,11 +668,6 @@ if (menu.lastElementChild) {
         }
     }
 
-    document.addEventListener(
-        'pointerdown',
-        outside,
-        true
-    );
 
     document.addEventListener(
         'keydown',
@@ -687,11 +681,6 @@ if (menu.lastElementChild) {
     selection.dispose();
 
 
-        document.removeEventListener(
-            'pointerdown',
-            outside,
-            true
-        );
 
         document.removeEventListener(
             'keydown',
