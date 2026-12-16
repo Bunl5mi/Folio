@@ -365,49 +365,11 @@ const searchModule = createSearch({
 
         sheet.item(
             section,
-            '展开原生工具栏',
+            '原生导入与导出',
             'fa-sliders',
             () => {
                 closeMenu();
-                nativeTools.open();
-            },
-            { arrow: true }
-        );
-
-        sheet.item(
-            section,
-            '识别原生工具',
-            'fa-magnifying-glass',
-            () => {
-                try {
-                    const report = nativeTools.inspect();
-                    if (!report) return;
-
-                    sheet.setTitle('原生工具识别', '仅获取按钮结构，不读取提示词正文');
-                    sheet.clear();
-
-                    const area = create('textarea', 'folio-copy-area');
-                    area.readOnly = true;
-                    area.value = report;
-                    area.style.height = '35dvh';
-                    sheet.body.appendChild(area);
-
-                    addItem(sheet.body, '复制识别结果', 'fa-copy', async () => {
-                        try {
-                            await navigator.clipboard.writeText(report);
-                            notify('已复制原生工具识别结果');
-                        } catch {
-                            area.focus();
-                            area.select();
-                            area.setSelectionRange(0, report.length);
-                            notify('请长按选中的内容复制');
-                        }
-                    });
-
-                    addItem(sheet.body, '关闭', 'fa-xmark', closeMenu);
-                } catch (error) {
-                    notify('识别失败：' + error.message);
-                }
+                nativeTools.open(() => library.openExisting());
             },
             { arrow: true }
         );
