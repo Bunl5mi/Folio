@@ -410,11 +410,11 @@ async function confirmation(
 
     const title = group
         ? permanent
-            ? '删除整个分组'
+            ? '永久删除分组及原件'
             : '整组解除链接'
         : permanent
-            ? '删除条目'
-            : '解除链接';
+            ? '永久删除提示词原件'
+            : '解除链接（保留原件）';
 
     const subtitle = group
         ? `${group.name} · ${entries.length} 条提示词`
@@ -453,7 +453,7 @@ async function confirmation(
                 ? entries.map(item => item.name)
                 : [],
             confirmText: permanent
-                ? '确认删除'
+                ? '永久删除'
                 : '确认解除',
             danger: permanent,
             signal: controller.signal
@@ -668,7 +668,7 @@ if (
 
             const confirmed = await Promise.race([
                 Promise.resolve(pending).then(
-                    () => true
+                    result => result !== false
                 ),
                 new Promise(resolve =>
                     window.setTimeout(
@@ -697,8 +697,8 @@ if (
 
             notify(
                 permanent
-                    ? `已删除 ${amount} 条提示词`
-                    : `已解除 ${amount} 条提示词的链接`
+                    ? `已永久删除 ${amount} 条提示词原件`
+                    : `已解除 ${amount} 条链接，原件已保留`
             );
 
         } catch (error) {

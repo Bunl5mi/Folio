@@ -702,7 +702,7 @@ const reserved = new Set(
             closePanel();
 
             const confirmed = await Promise.race([
-                Promise.resolve(pending).then(() => true),
+                Promise.resolve(pending).then(result => result !== false),
                 new Promise(resolve =>
                     window.setTimeout(
                         () => resolve(false),

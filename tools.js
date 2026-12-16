@@ -354,7 +354,7 @@ const searchModule = createSearch({
 
         sheet.item(
             section,
-            '已有提示词',
+            '已有提示词与原件管理',
             'fa-link',
             () => {
                 closeMenu();
@@ -945,7 +945,7 @@ function addPromptMenu(
 
             sheet.item(
                 danger,
-                '解除链接',
+                '解除链接（保留原件）',
                 'fa-link-slash',
                 () => run(() =>
                     removal.detach(prompt)
@@ -957,13 +957,12 @@ function addPromptMenu(
                 !source.marker &&
                 !source.readOnly &&
                 source.system_prompt === false &&
-                pm.isPromptDeletionAllowed(
-                    source
-                ) === true
+                typeof pm.isPromptDeletionAllowed === 'function' &&
+                pm.isPromptDeletionAllowed(source) === true
             ) {
                 sheet.item(
                     danger,
-                    '删除条目',
+                    '永久删除原件',
                     'fa-trash-can',
                     () => run(() =>
                         removal.remove(prompt)

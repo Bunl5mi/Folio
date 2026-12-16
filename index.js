@@ -192,6 +192,9 @@ let pendingRefresh = false;
     let listObserver = null;
     let timer = 0;
     let revision = 0;
+    let recoveryTimer = 0;
+    let recoveryCount = 0;
+    let manualSync = false;
   
     let lastSignature = '';
 
@@ -221,6 +224,10 @@ let pendingRefresh = false;
         </div>
 
         <div class="folio-warning" hidden></div>
+        <button type="button" class="folio-resync" hidden>
+            <span class="fa-solid fa-rotate-right" aria-hidden="true"></span>
+            重新同步条目
+        </button>
 
         <div class="folio-preview" hidden>
             <div class="folio-items"></div>
@@ -232,6 +239,7 @@ let pendingRefresh = false;
     const summary = find('.folio-summary');
     const foldButton = find('.folio-fold-all');
     const warning = find('.folio-warning');
+    const resyncButton = find('.folio-resync');
     const previewArea = find('.folio-preview');
     const itemsArea = find('.folio-items');
 
@@ -288,6 +296,87 @@ let pendingRefresh = false;
         warning.textContent = text;
     }
 
+function clearRecovery() {
+    window.clearTimeout(recoveryTimer);
+    recoveryTimer = 0;
+    recoveryCount = 0;
+    resyncButton.hidden = true;
+}
+
+function queueRecovery(ticket) {
+    window.clearTimeout(recoveryTimer);
+    const delays = [1500, 3500, 7000];
+    if (destroyed || recoveryCount >= delays.length) return;
+
+    const preset = presetName();
+    const list = nativeList;
+    const wait = delays[recoveryCount++];
+
+    recoveryTimer = window.setTimeout(() => {
+        recoveryTimer = 0;
+        if (destroyed || ticket !== revision || preset !== presetName() || list !== nativeList || !list?.isConnected) return;
+        if (operationBusy || sortingBusy) {
+            pendingRefresh = true;
+            return;
+        }
+        sync(ticket, 6);
+    }, wait);
+}
+
+async function retryNativeSync() {
+    if (destroyed || manualSync || operationBusy || sortingBusy) return;
+    const pm = manager();
+    const preset = presetName();
+    const character = pm?.activeCharacter;
+    const settings = pm?.serviceSettings;
+    if (!pm || character == null || !settings || !preset) {
+        scheduleSync(100);
+        return;
+    }
+
+    manualSync = true;
+    resyncButton.disabled = true;
+    resyncButton.setAttribute('aria-busy', 'true');
+    window.clearTimeout(recoveryTimer);
+    recoveryCount = 0;
+    summary.textContent = '正在重新同步';
+
+    try {
+        const order = pm.getPromptOrderForCharacter(character);
+        if (!Array.isArray(order) || !order.length) throw new Error('原生排列暂未就绪');
+        const ids = order.map(entry => entry?.identifier);
+        if (ids.some(id => typeof id !== 'string' || !id) || new Set(ids).size !== ids.length) {
+            throw new Error('原生排列存在空白或重复标识，请先核对预设备份');
+        }
+        if (ids.some(id => !pm.getPromptById(id))) {
+            throw new Error('原生排列引用了找不到的提示词，未自动修改数据');
+        }
+        if (typeof pm.render === 'function') {
+            await Promise.race([
+                Promise.resolve(pm.render(false)),
+                new Promise(resolve => window.setTimeout(resolve, 5000))
+            ]);
+        }
+        if (destroyed || preset !== presetName() || manager() !== pm || pm.activeCharacter !== character || pm.serviceSettings !== settings) return;
+        mount();
+        scheduleSync(100);
+    } catch (error) {
+        if (!destroyed && preset === presetName() && manager() === pm && !current) {
+            summary.textContent = '等待同步';
+            setWarning(error.message + '，暂时使用原生列表。');
+            resyncButton.hidden = false;
+        }
+    } finally {
+        manualSync = false;
+        resyncButton.disabled = false;
+        resyncButton.removeAttribute('aria-busy');
+    }
+}
+
+resyncButton.addEventListener('click', () => {
+    void retryNativeSync();
+});
+
 function restoreNative() {
     nativeList?.classList.remove(
         'folio-native-hidden'
@@ -298,6 +387,7 @@ function restoreNative() {
 }
 
 function waitingForPreset() {
+    clearRecovery();
     nativeList?.classList.add(
         'folio-native-hidden'
     );
@@ -311,6 +401,8 @@ function showPreview() {
         restoreNative();
         return;
     }
+
+    clearRecovery();
 
     nativeList.classList.add(
         'folio-native-hidden'
@@ -1031,7 +1123,25 @@ showPreview();
             ) ||
             new Set(ids).size !== ids.length
         ) {
-            throw new Error('正在同步预设条目顺序');
+            const visibleIds = rows.map(rowId);
+            const visibleSet = new Set(visibleIds);
+            const orderSet = new Set(ids);
+            const missing = ids.filter(id => !visibleSet.has(id));
+            const extra = visibleIds.filter(id => !orderSet.has(id));
+            const invalid = ids.filter(id => !id).length;
+            const repeated = ids.length - orderSet.size;
+            let reason = '原生排列与页面顺序暂不一致';
+            if (invalid || repeated) {
+                reason = `排列标识异常：空白 ${invalid} 条，重复 ${repeated} 条`;
+            } else if (missing.length || extra.length) {
+                reason = `原生排列 ${ids.length} 条，页面 ${rows.length} 条，未显示 ${missing.length} 条，额外 ${extra.length} 条`;
+                const first = missing[0] || extra[0];
+                if (first) {
+                    const source = pm.getPromptById(first);
+                    reason += ' · ' + (source?.name || '找不到原件：' + first);
+                }
+            }
+            throw new Error(reason);
         }
 
         const counts =
@@ -1237,10 +1347,10 @@ function sync(ticket, attempt = 0) {
         tools?.refreshTokens();
 
     } catch (error) {
-        if (attempt < 5) {
+        if (attempt < 6) {
             timer = window.setTimeout(
                 () => sync(ticket, attempt + 1),
-                [80, 160, 320, 600, 1000][attempt]
+                [80, 160, 320, 600, 1000, 1600][attempt]
             );
 
             return;
@@ -1252,10 +1362,13 @@ function sync(ticket, attempt = 0) {
         restoreNative();
 
         summary.textContent = '等待同步';
+        resyncButton.hidden = false;
 
         setWarning(
             error.message + '，暂时使用原生列表。'
         );
+
+        queueRecovery(ticket);
     }
 }
 
@@ -1282,6 +1395,7 @@ function sync(ticket, attempt = 0) {
 
     function resetPreset() {
     if (destroyed) return;
+    clearRecovery();
 
     drag?.cancel();
 management?.close();
@@ -1501,6 +1615,7 @@ let sortingBusy = false;
 
     function destroy() {
     destroyed = true;
+    clearRecovery();
     revision++;
     operationRevision++;
 

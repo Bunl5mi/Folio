@@ -1120,6 +1120,7 @@
 
 #completion_prompt_manager .fn-native-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     min-height: 44px;
@@ -1128,6 +1129,15 @@
     font-size: 13px;
     font-weight: 550;
     border-top: .5px solid color-mix(in srgb, currentColor 12%, transparent);
+}
+
+#completion_prompt_manager .fn-native-note {
+    flex: 1 0 100%;
+    padding: 0 0 8px;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.65;
+    opacity: .55;
 }
 
 #completion_prompt_manager .fn-native-bar button {
@@ -1274,6 +1284,188 @@
     line-height: 1.65;
     opacity: .58;
     overflow-wrap: anywhere;
+}
+
+#folio-preset-root .folio-resync {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 43px;
+    margin: 0 7px 12px;
+    padding: 0 15px;
+    background: var(--folio-soft);
+    color: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    border: 0;
+    border-radius: 0;
+}
+
+#folio-preset-root .folio-resync .fa-solid {
+    font-size: 12px;
+    opacity: .6;
+}
+
+/* 提示词原件查看 */
+
+#folio-preset-root .fe-source-tabs {
+    display: flex;
+    flex-shrink: 0;
+    gap: 4px;
+    margin: 0 0 12px;
+    width: 100%;
+}
+
+#folio-preset-root .fl-overlay .fe-source-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    min-width: 0;
+    min-height: 41px;
+    padding: 5px 3px;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    opacity: .5;
+}
+
+#folio-preset-root .fl-overlay .fe-source-tab[aria-pressed="true"] {
+    background: var(--fl-active, var(--folio-pressed));
+    opacity: 1;
+    font-weight: 550;
+}
+
+#folio-preset-root .fl-overlay .fe-source-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-shrink: 0;
+    width: 100%;
+    min-width: 0;
+    min-height: 55px;
+    padding: 10px 8px;
+    gap: 10px;
+    text-align: left;
+}
+
+#folio-preset-root .fe-source-row + .fe-source-row {
+    border-top: .5px solid var(--fl-line, var(--folio-pressed));
+}
+
+#folio-preset-root .fe-source-main {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    gap: 3px;
+}
+
+#folio-preset-root .fe-source-name {
+    font-size: 13px;
+    font-weight: 450;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fe-source-status {
+    font-size: 11px;
+    line-height: 1.5;
+    opacity: .48;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fe-source-badge {
+    flex-shrink: 0;
+    padding: 3px 7px;
+    font-size: 10.5px;
+    white-space: nowrap;
+    background: var(--fl-soft, var(--folio-soft));
+    opacity: .7;
+}
+
+#folio-preset-root .fe-source-row > .fa-solid {
+    flex-shrink: 0;
+    font-size: 10px;
+    opacity: .35;
+}
+
+#folio-preset-root .fe-inspection {
+    flex-shrink: 0;
+    padding: 11px 13px;
+    margin: 10px 0;
+    background: var(--fl-soft, var(--folio-soft));
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fe-info-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 7px;
+}
+
+#folio-preset-root .fe-info-head strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 550;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fl-overlay .fe-info-close {
+    flex-shrink: 0;
+    min-height: 38px;
+    padding: 0 3px;
+    font-size: 12px;
+    opacity: .55;
+}
+
+#folio-preset-root .fe-info-line {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 4px 0;
+}
+
+#folio-preset-root .fe-info-line > span:first-child {
+    flex-shrink: 0;
+    opacity: .5;
+}
+
+#folio-preset-root .fe-info-line > span:last-child {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#folio-preset-root .fe-info-preview {
+    margin-top: 9px;
+    padding-top: 9px;
+    border-top: .5px solid var(--fl-line, var(--folio-pressed));
+}
+
+#folio-preset-root .fe-info-preview summary {
+    min-height: 34px;
+    cursor: pointer;
+    opacity: .65;
+}
+
+#folio-preset-root .fe-info-preview > div {
+    max-height: 18dvh;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
 }
 
 #folio-preset-root .folio-preview {

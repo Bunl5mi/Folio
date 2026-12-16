@@ -47,6 +47,10 @@ export function createNativeTools(options) {
         const title = document.createElement('span');
         title.textContent = '原生提示词工具';
 
+        const note = document.createElement('small');
+        note.className = 'fn-native-note';
+        note.textContent = '链接、解除和删除请优先使用 Folio，避免误删原件。';
+
         const close = document.createElement('button');
         close.type = 'button';
         close.textContent = '收起 ×';
@@ -57,7 +61,7 @@ export function createNativeTools(options) {
             host.querySelector('.folio-toolbar')?.scrollIntoView({ block: 'nearest' });
         });
 
-        bar.append(title, close);
+        bar.append(title, close, note);
         footer.before(bar);
 
         const manager = document.querySelector('#completion_prompt_manager');

@@ -47,20 +47,72 @@ export function createExistingManager(options) {
     function records(session) {
         const linked = new Set(session.ids);
         const counts = new Map();
+        const assigned = new Map();
+
         for (const source of session.prompts) {
             const id = source?.identifier;
             counts.set(id, (counts.get(id) || 0) + 1);
         }
-        return session.prompts.filter(source => {
-            if (!available(source) || linked.has(source.identifier) || counts.get(source.identifier) !== 1) return false;
-            return session.pm.getPromptById(source.identifier) === source;
-        }).map(source => ({
-            id: source.identifier,
-            name: String(source.name || '未命名提示词'),
-            enabled: source.enabled !== false,
-            source,
-            snapshot: JSON.stringify(source)
-        }));
+
+        for (const group of session.model.groups) {
+            for (const prompt of group.children) {
+                assigned.set(prompt.id, group.name);
+            }
+        }
+
+        function inspect(source, index) {
+            const id = source?.identifier;
+            const reasons = [];
+            const validId = typeof id === 'string' && Boolean(id);
+            const attached = validId && linked.has(id);
+
+            if (!validId) reasons.push('缺少有效标识');
+            if (counts.get(id) !== 1) reasons.push('标识重复');
+            if (source?.marker) reasons.push('动态条目');
+            if (source?.readOnly) reasons.push('只读条目');
+            if (source?.system_prompt === true) {
+                reasons.push('系统条目');
+            } else if (source?.system_prompt !== false) {
+                reasons.push('系统属性未明确');
+            }
+
+            if (validId) {
+                try {
+                    const actual = session.pm.getPromptById(id);
+                    if (!actual) reasons.push('原生接口未找到原件');
+                    else if (actual !== source) reasons.push('原生接口返回不同对象');
+                } catch {
+                    reasons.push('原生接口读取异常');
+                }
+            }
+
+            const elsewhere = validId && session.settings.prompt_order.some(slot =>
+                slot?.order !== session.order &&
+                Array.isArray(slot?.order) &&
+                slot.order.some(entry => entry?.identifier === id)
+            );
+
+            let status = attached ? '当前已链接' : '当前未链接';
+            if (attached && assigned.has(id)) status += ' · ' + assigned.get(id);
+            else if (attached) status += ' · 独立条目';
+            if (elsewhere) status += ' · 其他排列引用';
+
+            return {
+                id,
+                index,
+                name: String(source?.name || '未命名提示词'),
+                enabled: source?.enabled !== false,
+                source,
+                snapshot: JSON.stringify(source),
+                attached,
+                elsewhere,
+                reasons,
+                status,
+                selectable: !attached && !reasons.length && available(source)
+            };
+        }
+
+        return session.prompts.map(inspect);
     }
 
     function validateItem(session, item, editing = false) {
@@ -245,13 +297,21 @@ export function createExistingManager(options) {
         try {
             const session = context();
             check(session);
-            const items = records(session);
+            const originals = records(session);
+            const items = originals.filter(item => item.selectable);
             const body = openPanel('已有提示词');
             body.classList.add('fi-body', 'fe-body');
             const selected = new Set();
+            let mode = 'available';
+            const tabs = create('div', 'fe-source-tabs');
+            const normalTab = button('fe-source-tab', `可链接 ${items.length}`);
+            const allTab = button('fe-source-tab', `全部原件 ${originals.length}`);
+            const blocked = originals.filter(item => !item.attached && !item.selectable);
+            const blockedTab = button('fe-source-tab', `受限 ${blocked.length}`);
+            tabs.append(normalTab, allTab, blockedTab);
             const search = create('input', 'fi-search');
             search.type = 'search';
-            search.placeholder = '搜索提示词名称或正文';
+            search.placeholder = '搜索名称、正文或条目标识';
             search.setAttribute('aria-label', '搜索已有提示词');
             const tools = create('div', 'fi-tools');
             const amount = create('span', 'fi-amount');
@@ -259,7 +319,11 @@ export function createExistingManager(options) {
             const clear = button('fi-text-button', '清空');
             tools.append(amount, all, clear);
             const list = create('div', 'fi-collection-list fe-list');
-            body.append(search, tools, list);
+            body.append(tabs, search, tools, list);
+
+            const inspection = create('div', 'fe-inspection');
+            inspection.hidden = true;
+            body.appendChild(inspection);
 
             const location = mountLocation(body, session, { type: 'end' });
             const state = selectField(body, '链接后的状态', [
@@ -268,26 +332,132 @@ export function createExistingManager(options) {
                 { value: 'off', label: '全部关闭' }
             ], 'original');
 
-            body.appendChild(create('div', 'fi-hint', '仅显示当前排列未链接的普通提示词。重新链接使用原件，不创建副本。'));
+            const explanation = create('div', 'fi-hint', '重新链接使用提示词原件，不创建副本。');
+            body.appendChild(explanation);
 
             function matches(item) {
                 const word = search.value.trim().toLowerCase();
-                return item.name.toLowerCase().includes(word) || String(item.source.content ?? '').toLowerCase().includes(word);
+                return item.name.toLowerCase().includes(word) ||
+                    String(item.source?.content ?? '').toLowerCase().includes(word) ||
+                    String(item.id ?? '').toLowerCase().includes(word);
             }
 
             function update() {
-                amount.textContent = `已选 ${selected.size} · 未链接 ${items.length}`;
+                const inspectMode = mode !== 'available';
+                const pool = mode === 'all' ? originals : mode === 'blocked' ? blocked : items;
+                const found = pool.filter(matches).length;
+                amount.textContent = inspectMode
+                    ? `找到 ${found} 条 · 仅查看`
+                    : `已选 ${selected.size} · 可链接 ${items.length}`;
+                all.hidden = inspectMode;
+                clear.hidden = inspectMode;
+                normalTab.setAttribute('aria-pressed', String(mode === 'available'));
+                allTab.setAttribute('aria-pressed', String(mode === 'all'));
+                blockedTab.setAttribute('aria-pressed', String(mode === 'blocked'));
+                location.location.hidden = inspectMode;
+                if (inspectMode) {
+                    location.hint.hidden = true;
+                } else {
+                    location.hint.hidden = !location.hint.textContent;
+                }
+                state.parentElement.hidden = inspectMode;
+                explanation.textContent = inspectMode
+                    ? '点击条目查看原件状态。此模式不会修改任何数据。'
+                    : '重新链接使用提示词原件，不创建副本。';
+                const actions = body.querySelector('.fl-footer');
+                if (actions) actions.hidden = inspectMode;
                 const save = body.querySelector('.fl-save');
                 if (save) {
-                    save.disabled = !selected.size || saving || isBusy();
+                    save.disabled = mode !== 'available' || !selected.size || saving || isBusy();
                     save.textContent = selected.size ? `链接 ${selected.size} 条` : '确认链接';
                 }
             }
 
+            function inspectItem(item) {
+                inspection.replaceChildren();
+                inspection.hidden = false;
+
+                const head = create('div', 'fe-info-head');
+                const close = button('fe-info-close', '关闭');
+                close.addEventListener('click', () => {
+                    inspection.hidden = true;
+                    inspection.replaceChildren();
+                });
+                head.append(create('strong', '', item.name), close);
+                inspection.appendChild(head);
+
+                const details = [
+                    ['当前状态', item.status],
+                    ['条目标识', String(item.id || '缺失')],
+                    ['原件序号', String(item.index + 1)],
+                    ['是否可链接', item.selectable ? '可以' : '不可以'],
+                    ['限制原因', item.reasons.length ? item.reasons.join('、') : item.attached ? '已经在当前排列中' : '无'],
+                    ['正文长度', String(String(item.source?.content ?? '').length) + ' 字符']
+                ];
+
+                const duplicateNames = originals.filter(entry => entry.name === item.name).length;
+                if (duplicateNames > 1) details.push(['同名原件', `${duplicateNames} 条，请核对标识`]);
+
+                for (const [label, value] of details) {
+                    const line = create('div', 'fe-info-line');
+                    line.append(create('span', '', label), create('span', '', value));
+                    inspection.appendChild(line);
+                }
+
+                const text = String(item.source?.content ?? '').trim();
+                if (text) {
+                    const preview = create('details', 'fe-info-preview');
+                    preview.append(
+                        create('summary', '', '查看正文开头'),
+                        create('div', '', text.slice(0, 180) + (text.length > 180 ? '…' : ''))
+                    );
+                    inspection.appendChild(preview);
+                }
+
+                inspection.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+
+            function inspectionRow(item) {
+                const row = button('fe-source-row', item.name);
+                row.replaceChildren();
+                const main = create('span', 'fe-source-main');
+                main.append(
+                    create('span', 'fe-source-name', item.name),
+                    create('span', 'fe-source-status', item.status)
+                );
+                const badge = create('span', 'fe-source-badge', item.attached ? '已链接' : item.selectable ? '可链接' : '受限');
+                row.append(main, badge, create('span', 'fa-solid fa-chevron-right'));
+                row.addEventListener('click', () => inspectItem(item));
+                return row;
+            }
+
+            function changeMode(next) {
+                mode = next;
+                inspection.hidden = true;
+                inspection.replaceChildren();
+                render();
+            }
+
+            normalTab.addEventListener('click', () => changeMode('available'));
+            allTab.addEventListener('click', () => changeMode('all'));
+            blockedTab.addEventListener('click', () => changeMode('blocked'));
+
             function render(keep = false) {
                 const top = keep ? list.scrollTop : 0;
                 list.replaceChildren();
-                const visible = items.filter(matches);
+                const pool = mode === 'all' ? originals : mode === 'blocked' ? blocked : items;
+                const visible = pool.filter(matches);
+
+                if (mode !== 'available') {
+                    for (const item of visible) list.appendChild(inspectionRow(item));
+                    if (!visible.length) {
+                        list.appendChild(create('div', 'fi-empty', search.value.trim() ? '没有找到相关原件' : mode === 'blocked' ? '暂无受限的未链接原件' : '暂无提示词原件'));
+                    }
+                    list.scrollTop = top;
+                    update();
+                    return;
+                }
+
                 for (const item of visible) {
                     const row = create('div', 'fe-row');
                     const select = button('fi-row', item.name);
@@ -329,10 +499,14 @@ export function createExistingManager(options) {
                 selected.clear();
                 render(true);
             });
-            search.addEventListener('input', () => render());
+            search.addEventListener('input', () => {
+                inspection.hidden = true;
+                inspection.replaceChildren();
+                render();
+            });
 
             footer(body, '确认链接', async () => {
-                if (disposed || saving || isBusy() || !selected.size) return;
+                if (disposed || saving || isBusy() || mode !== 'available' || !selected.size) return;
                 const save = body.querySelector('.fl-save');
                 save.disabled = true;
                 save.textContent = '正在链接';
