@@ -1,6 +1,7 @@
 import { createLibrary } from './library.js';
 import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
+import { openSheet } from './sheet.js';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -236,15 +237,22 @@ function valid(model) {
 function closeMenu() {
     if (!menu) return;
 
-    menu.node.remove();
+    const current = menu;
 
-    menu.button.setAttribute(
+    menu = null;
+
+    current.button.setAttribute(
         'aria-expanded',
         'false'
     );
 
-    menu = null;
+    if (current.sheet) {
+        current.sheet.close();
+    } else {
+        current.node.remove();
+    }
 }
+
 
 const searchModule = createSearch({
     ...options,
@@ -542,233 +550,301 @@ const searchBar = searchModule.searchBar;
         }
     }
 
-    function addPromptMenu(row, controls, prompt, group) {
-        const more = button(
-            'folio-prompt-more',
-            'fa-ellipsis',
-            '条目操作'
+function addPromptMenu(
+    row,
+    controls,
+    prompt,
+    group
+) {
+    const more = button(
+        'folio-prompt-more',
+        'fa-ellipsis',
+        '条目操作'
+    );
+
+    more.setAttribute(
+        'aria-expanded',
+        'false'
+    );
+
+    const toggle = controls.querySelector(
+        '.folio-switch'
+    );
+
+    if (toggle) {
+        toggle.before(more);
+    } else {
+        controls.appendChild(more);
+    }
+
+    more.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const model = getModel();
+
+        if (!valid(model)) return;
+
+        closeMenu();
+
+        const pm = getManager();
+
+        const source = pm?.getPromptById(
+            prompt.id
         );
+
+        const fixed = Boolean(
+            source &&
+            !source.marker &&
+            typeof source.content === 'string' &&
+            source.content.trim()
+        );
+
+        const owner = group?.name || '独立条目';
+
+        const tokens = String(
+            prompt.tokens ?? ''
+        ).trim();
+
+        const subtitle = /^\d+$/.test(
+            tokens.replace(/[,，\s]/g, '')
+        )
+            ? `${owner} · ${tokens} Tokens`
+            : owner;
+
+        const sheet = openSheet({
+            host,
+            title: prompt.name,
+            subtitle,
+            onClose() {
+                more.setAttribute(
+                    'aria-expanded',
+                    'false'
+                );
+
+                if (menu?.button === more) {
+                    menu = null;
+                }
+            }
+        });
 
         more.setAttribute(
             'aria-expanded',
-            'false'
+            'true'
         );
 
-        const toggle = controls.querySelector(
-            '.folio-switch'
-        );
+        const node = sheet.body;
 
-        if (toggle) {
-            toggle.before(more);
-        } else {
-            controls.appendChild(more);
-        }
-
-        more.addEventListener('click', event => {
-            event.preventDefault();
-            event.stopPropagation();
-
-            const model = getModel();
-
-            if (!valid(model)) return;
-
-            const node = openMenu(more, row);
-if (!node) return;
-
-addItem(
-    node,
-    '复制为新条目',
-    'fa-clone',
-    () => {
-        if (!valid(model)) return;
-
-        closeMenu();
-
-        library.duplicatePrompt(prompt);
-    }
-);
-
-addItem(
-    node,
-    '复制提示词正文',
-    'fa-copy',
-    () => {
-        void copyPrompt(model, prompt);
-    }
-);
-
-addItem(
-    node,
-    '收藏此条目',
-    'fa-bookmark',
-    () => {
-        closeMenu();
-
-        library.capture(prompt);
-    }
-);
-
-addItem(
-    node,
-    '在上方插入收藏',
-    'fa-arrow-up',
-    () => {
-        if (!valid(model)) return;
-
-        closeMenu();
-
-        library.insertAt(
-            prompt,
-            'before'
-        );
-    }
-);
-
-addItem(
-    node,
-    '在下方插入收藏',
-    'fa-arrow-down',
-    () => {
-        if (!valid(model)) return;
-
-        closeMenu();
-
-        library.insertAt(
-            prompt,
-            'after'
-        );
-    }
-);
-
-addItem(
-    node,
-    '在上方新建条目',
-    'fa-square-plus',
-    () => {
-        if (!valid(model)) return;
-
-        closeMenu();
-
-        library.createAt(
-            prompt,
-            'before'
-        );
-    }
-);
-
-addItem(
-    node,
-    '在下方新建条目',
-    'fa-square-plus',
-    () => {
-        if (!valid(model)) return;
-
-        closeMenu();
-
-        library.createAt(
-            prompt,
-            'after'
-        );
-    }
-);
-
-addItem(
-    node,
-    '移动至分组',
-    'fa-folder-open',
-    () => chooseGroup(
-        node,
-        model,
-        prompt,
-        group
-    )
-);
-
-
-            if (group) {
-    addItem(
-        node,
-        '移出当前分组',
-        'fa-folder-minus',
-        () => confirmMove(
+        menu = {
             node,
-            model,
-            prompt,
-            group,
-            null
-        )
-    );
-}
+            button: more,
+            sheet
+        };
 
-const nativeSource = getManager()
-    ?.getPromptById(prompt.id);
+        function run(action) {
+            if (!valid(model)) {
+                closeMenu();
 
-const nativeRow = [
-    ...document.querySelectorAll(
-        '#completion_prompt_manager_list > ' +
-        '.completion_prompt_manager_prompt'
-    )
-].find(item =>
-    item.getAttribute(
-        'data-pm-identifier'
-    ) === prompt.id
-);
-
-const detachAction = nativeRow?.querySelector(
-    '.prompt-manager-detach-action'
-);
-
-if (
-    detachAction &&
-    !detachAction.matches(':disabled') &&
-    !detachAction.classList.contains('disabled') &&
-    detachAction.getAttribute('aria-disabled') !== 'true' &&
-    !detachAction.closest('[hidden]')
-) {
-    const detachButton = addItem(
-        node,
-        '解除链接',
-        'fa-link-slash',
-        () => {
-            if (!valid(model)) return;
+                notify('预设已变化，请重新操作');
+                return;
+            }
 
             closeMenu();
 
-            removal.detach(prompt);
+            action();
         }
-    );
 
-    detachButton.style.borderTop =
-        '1px solid color-mix(in srgb, currentColor 10%, transparent)';
-
-    if (
-        nativeSource &&
-        !nativeSource.marker &&
-        !nativeSource.readOnly &&
-        nativeSource.system_prompt === false &&
-        getManager().isPromptDeletionAllowed(
-            nativeSource
-        ) === true
-    ) {
-        const deleteButton = addItem(
-            node,
-            '删除条目',
-            'fa-trash-can',
-            () => {
-                if (!valid(model)) return;
-
-                closeMenu();
-
-                removal.remove(prompt);
-            }
+        const editButton = controls.querySelector(
+            '.folio-edit'
         );
 
-                deleteButton.style.color = '#c37373';
-    }
+        const shortcuts = [];
+
+        if (editButton && !editButton.disabled) {
+            shortcuts.push({
+                label: '编辑',
+                icon: 'fa-pencil',
+                action: () => run(
+                    () => editButton.click()
+                )
+            });
+        }
+
+        if (fixed) {
+            shortcuts.push(
+                {
+                    label: '复制',
+                    icon: 'fa-clone',
+                    action: () => run(() =>
+                        library.duplicatePrompt(prompt)
+                    )
+                },
+                {
+                    label: '收藏',
+                    icon: 'fa-bookmark',
+                    action: () => run(() =>
+                        library.capture(prompt)
+                    )
+                },
+                {
+                    label: '正文',
+                    icon: 'fa-copy',
+                    action: () => {
+                        void copyPrompt(
+                            model,
+                            prompt
+                        );
+                    }
+                }
+            );
+        }
+
+        sheet.quick(shortcuts);
+
+        const insertion = sheet.section(
+            '插入条目'
+        );
+
+        sheet.pair(
+            insertion,
+            '新建提示词',
+            'fa-square-plus',
+            () => run(() =>
+                library.createAt(prompt, 'before')
+            ),
+            () => run(() =>
+                library.createAt(prompt, 'after')
+            )
+        );
+
+        sheet.pair(
+            insertion,
+            '插入收藏',
+            'fa-bookmark',
+            () => run(() =>
+                library.insertAt(prompt, 'before')
+            ),
+            () => run(() =>
+                library.insertAt(prompt, 'after')
+            )
+        );
+
+        const groups = sheet.section(
+            '分组管理'
+        );
+
+        sheet.item(
+            groups,
+            '移动至分组',
+            'fa-folder-open',
+            () => {
+                if (!valid(model)) {
+                    closeMenu();
+                    return;
+                }
+
+                sheet.setTitle(
+                    '移动至分组',
+                    prompt.name
+                );
+
+                chooseGroup(
+                    node,
+                    model,
+                    prompt,
+                    group
+                );
+            },
+            { arrow: true }
+        );
+
+        if (group) {
+            sheet.item(
+                groups,
+                '移出当前分组',
+                'fa-folder-minus',
+                () => {
+                    if (!valid(model)) {
+                        closeMenu();
+                        return;
+                    }
+
+                    sheet.setTitle(
+                        '移出当前分组',
+                        prompt.name
+                    );
+
+                    confirmMove(
+                        node,
+                        model,
+                        prompt,
+                        group,
+                        null
+                    );
+                }
+            );
+        }
+
+        const nativeRow = [
+            ...document.querySelectorAll(
+                '#completion_prompt_manager_list > ' +
+                '.completion_prompt_manager_prompt'
+            )
+        ].find(item =>
+            item.getAttribute(
+                'data-pm-identifier'
+            ) === prompt.id
+        );
+
+        const detach = nativeRow?.querySelector(
+            '.prompt-manager-detach-action'
+        );
+
+        const detachable = Boolean(
+            detach &&
+            !detach.matches(':disabled') &&
+            !detach.classList.contains('disabled') &&
+            detach.getAttribute(
+                'aria-disabled'
+            ) !== 'true' &&
+            !detach.closest('[hidden]')
+        );
+
+        if (detachable) {
+            const danger = sheet.section();
+
+            sheet.item(
+                danger,
+                '解除链接',
+                'fa-link-slash',
+                () => run(() =>
+                    removal.detach(prompt)
+                )
+            );
+
+            if (
+                source &&
+                !source.marker &&
+                !source.readOnly &&
+                source.system_prompt === false &&
+                pm.isPromptDeletionAllowed(
+                    source
+                ) === true
+            ) {
+                sheet.item(
+                    danger,
+                    '删除条目',
+                    'fa-trash-can',
+                    () => run(() =>
+                        removal.remove(prompt)
+                    ),
+                    { danger: true }
+                );
+            }
+        }
+    });
 }
 
-        });
-    }
 
 function updateGroupTokens(group, bar) {
 
@@ -1122,14 +1198,16 @@ function updateGroupTokens(group, bar) {
     });
 
     function outside(event) {
-        if (
-            menu &&
-            !menu.node.contains(event.target) &&
-            !menu.button.contains(event.target)
-        ) {
-            closeMenu();
-        }
+    if (!menu || menu.sheet) return;
+
+    if (
+        !menu.node.contains(event.target) &&
+        !menu.button.contains(event.target)
+    ) {
+        closeMenu();
     }
+}
+
 
     document.addEventListener(
         'pointerdown',
