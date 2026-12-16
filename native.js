@@ -76,10 +76,42 @@ export function createNativeTools(options) {
         });
     }
 
+    function inspect() {
+        const footer = findFooter();
+        if (!footer) {
+            notify('未找到原生工具栏');
+            return;
+        }
+
+        const controls = [...footer.querySelectorAll('button, a, select, [role="button"], .menu_button')];
+
+        const result = controls.map((node, index) => ({
+            index: index + 1,
+            tag: node.tagName.toLowerCase(),
+            id: node.id || '',
+            classes: [...node.classList],
+            title: node.getAttribute('title') || '',
+            aria: node.getAttribute('aria-label') || '',
+            i18n: node.getAttribute('data-i18n') || '',
+            icons: [...node.querySelectorAll('i, span, svg')].map(icon => ({
+                classes: [...icon.classList],
+                icon: icon.getAttribute('data-icon') || ''
+            }))
+        }));
+
+        return JSON.stringify({
+            footer: {
+                id: footer.id,
+                classes: [...footer.classList]
+            },
+            controls: result
+        }, null, 2);
+    }
+
     function dispose() {
         disposed = true;
         restore();
     }
 
-    return { open, restore, dispose };
+    return { open, restore, inspect, dispose };
 }
