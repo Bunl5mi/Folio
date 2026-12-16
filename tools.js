@@ -2,6 +2,7 @@ import { createLibrary } from './library.js';
 import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
+import { createNativeTools } from './native.js';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -198,6 +199,7 @@ export function createTools(options) {
 
 const library = createLibrary(options);
 const removal = createRemoval(options);
+const nativeTools = createNativeTools(options);
 
 
 
@@ -213,16 +215,46 @@ const removal = createRemoval(options);
         '更多功能'
     );
 
-    const plus = toolbar.querySelector(
+    const originalPlus = toolbar.querySelector(
         '.folio-create-group'
     );
 
-    if (plus) {
-        plus.before(searchButton);
-        plus.after(moreButton);
+    const plusButton = button(
+        'folio-create-group',
+        'fa-plus',
+        '新建与添加'
+    );
+
+    if (originalPlus) {
+        originalPlus.hidden = true;
+
+        originalPlus.before(
+            searchButton,
+            plusButton,
+            moreButton
+        );
     } else {
-        toolbar.append(searchButton, moreButton);
+        const fold = toolbar.querySelector(
+            '.folio-fold-all'
+        );
+
+        if (fold) {
+            fold.before(
+                searchButton,
+                plusButton,
+                moreButton
+            );
+        } else {
+            toolbar.append(
+                searchButton,
+                plusButton,
+                moreButton
+            );
+        }
     }
+
+    plusButton.setAttribute('aria-expanded', 'false');
+    moreButton.setAttribute('aria-expanded', 'false');
 
 function valid(model) {
     return Boolean(
@@ -260,7 +292,7 @@ const searchModule = createSearch({
     closeMenu
 });
 
-const searchBar = searchModule.searchBar;
+
 
 
     function addItem(node, label, symbol, action) {
@@ -287,33 +319,146 @@ const searchBar = searchModule.searchBar;
         return item;
     }
 
-    function openMenu(trigger, anchor) {
-        if (menu?.button === trigger) {
-            closeMenu();
-            return null;
-        }
-
+    function openToolbarSheet(trigger, title, subtitle = '') {
         closeMenu();
 
-        const node = create(
-            'div',
-            'folio-tool-menu'
-        );
+        const sheet = openSheet({
+            host,
+            title,
+            subtitle,
+            beforeClose() {
+                nativeTools.restore();
+            },
+            onClose() {
+                trigger.setAttribute('aria-expanded', 'false');
 
-        anchor.after(node);
+                if (menu?.button === trigger) {
+                    menu = null;
+                }
+            }
+        });
 
-        trigger.setAttribute(
-            'aria-expanded',
-            'true'
-        );
+        trigger.setAttribute('aria-expanded', 'true');
 
         menu = {
-            node,
-            button: trigger
+            node: sheet.body,
+            button: trigger,
+            sheet
         };
 
-        return node;
+        return sheet;
     }
+
+    function mountNativeSection(sheet) {
+        const section = sheet.section('原生提示词管理');
+
+        const container = create('div', 'fn-container');
+
+        section.appendChild(container);
+
+        if (!nativeTools.mount(container)) {
+            container.appendChild(
+                create('div', 'fn-empty', '原生提示词工具暂未就绪')
+            );
+
+            return;
+        }
+
+        container.addEventListener('click', event => {
+            const action = event.target.closest(
+                'a[role="button"], button'
+            );
+
+            if (!action) return;
+
+            window.setTimeout(() => {
+                if (menu?.sheet === sheet) {
+                    closeMenu();
+                }
+            }, 0);
+        });
+    }
+
+    function openNativeManager() {
+        if (disposed || isBusy()) {
+            notify('请等待预设同步完成');
+            return;
+        }
+
+        const sheet = openToolbarSheet(
+            moreButton,
+            '原生提示词管理',
+            '选择提示词后使用下方原生操作'
+        );
+
+        mountNativeSection(sheet);
+    }
+
+    plusButton.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const model = getModel();
+
+        if (!valid(model)) {
+            notify('请等待预设同步完成');
+            return;
+        }
+
+        const sheet = openToolbarSheet(
+            plusButton,
+            '新建与添加'
+        );
+
+        function run(action) {
+            if (!valid(model)) {
+                closeMenu();
+                notify('预设已变化，请重新操作');
+                return;
+            }
+
+            closeMenu();
+            action();
+        }
+
+        const creation = sheet.section('新建');
+
+        sheet.item(
+            creation,
+            '新建独立条目',
+            'fa-square-plus',
+            () => run(() => library.createIndependent()),
+            { arrow: true }
+        );
+
+        if (originalPlus) {
+            sheet.item(
+                creation,
+                '新建个人分组',
+                'fa-folder-plus',
+                () => run(() => originalPlus.click()),
+                { arrow: true }
+            );
+        }
+
+        const insertion = sheet.section('添加');
+
+        sheet.item(
+            insertion,
+            '从收藏库插入',
+            'fa-bookmark',
+            () => run(() => library.insertFromLibrary()),
+            { arrow: true }
+        );
+
+        sheet.item(
+            insertion,
+            '链接已有提示词',
+            'fa-link',
+            () => run(() => openNativeManager()),
+            { arrow: true }
+        );
+    });
 
     function persistAssignment(
         model,
@@ -1174,46 +1319,80 @@ function updateGroupTokens(group, bar) {
         event.preventDefault();
         event.stopPropagation();
 
-        const node = openMenu(
+        const model = getModel();
+
+        if (!valid(model)) {
+            notify('请等待预设同步完成');
+            return;
+        }
+
+        const subtitle =
+            `${model.promptCount} 条 · ` +
+            `${model.groups.length} 组 · ` +
+            `${model.independentCount} 独立`;
+
+        const sheet = openToolbarSheet(
             moreButton,
-            searchBar
+            'Folio 管理',
+            subtitle
         );
 
-        if (!node) return;
+        const backup = sheet.section('个人分组');
 
-        addItem(
-            node,
+        sheet.item(
+            backup,
             '导出个人分组',
             'fa-file-export',
             exportBackup
         );
 
-        addItem(
-    node,
-    '导入个人分组',
-    'fa-file-import',
-    () => importBackup(node)
-);
+        sheet.item(
+            backup,
+            '导入个人分组',
+            'fa-file-import',
+            () => {
+                nativeTools.restore();
 
+                sheet.setTitle(
+                    '导入个人分组',
+                    model.preset
+                );
+
+                sheet.clear();
+
+                sheet.body.appendChild(
+                    create(
+                        'div',
+                        'folio-tool-notice',
+                        '请选择当前预设的个人分组备份文件'
+                    )
+                );
+
+                addItem(
+                    sheet.body,
+                    '选择备份文件',
+                    'fa-file-import',
+                    () => importBackup(sheet.body)
+                );
+
+                addItem(
+                    sheet.body,
+                    '取消',
+                    'fa-xmark',
+                    closeMenu
+                );
+
+                importBackup(sheet.body);
+            }
+        );
+
+        mountNativeSection(sheet);
     });
 
-    function outside(event) {
-    if (!menu || menu.sheet) return;
-
-    if (
-        !menu.node.contains(event.target) &&
-        !menu.button.contains(event.target)
-    ) {
-        closeMenu();
-    }
-}
+    
 
 
-    document.addEventListener(
-        'pointerdown',
-        outside,
-        true
-    );
+    
 
     function reset() {
     closeMenu();
@@ -1234,11 +1413,13 @@ removal.dispose();
 
 
 
-        document.removeEventListener(
-            'pointerdown',
-            outside,
-            true
-        );
+        nativeTools.dispose();
+
+        plusButton.remove();
+
+        if (originalPlus) {
+            originalPlus.hidden = false;
+        }
 
         searchButton.remove();
         moreButton.remove();
