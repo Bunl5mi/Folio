@@ -195,6 +195,9 @@ let pendingRefresh = false;
     let recoveryTimer = 0;
     let recoveryCount = 0;
     let manualSync = false;
+    let recoverySnapshot = null;
+    let recoveryPoll = 0;
+    let recoveryRounds = 0;
   
     let lastSignature = '';
 
@@ -229,6 +232,23 @@ let pendingRefresh = false;
             重新同步条目
         </button>
 
+        <section class="folio-recovery" hidden>
+            <div class="folio-recovery-head">
+                <strong>预设保护模式</strong>
+                <span>只读</span>
+            </div>
+            <div class="folio-recovery-message"></div>
+            <details class="folio-recovery-details">
+                <summary>查看异常条目</summary>
+                <div class="folio-recovery-list"></div>
+            </details>
+            <div class="folio-recovery-actions">
+                <button type="button" class="folio-recovery-backup">导出异常备份</button>
+                <button type="button" class="folio-recovery-retry">重新检查</button>
+            </div>
+        </section>
+        <div class="folio-recovery-preview" hidden></div>
+
         <div class="folio-preview" hidden>
             <div class="folio-items"></div>
         </div>
@@ -240,6 +260,13 @@ let pendingRefresh = false;
     const foldButton = find('.folio-fold-all');
     const warning = find('.folio-warning');
     const resyncButton = find('.folio-resync');
+    const recoveryBox = find('.folio-recovery');
+    const recoveryMessage = find('.folio-recovery-message');
+    const recoveryList = find('.folio-recovery-list');
+    const recoveryPreview = find('.folio-recovery-preview');
+    const recoveryBackup = find('.folio-recovery-backup');
+    const recoveryRetry = find('.folio-recovery-retry');
+    const recoveryDetails = find('.folio-recovery-details');
     const previewArea = find('.folio-preview');
     const itemsArea = find('.folio-items');
 
@@ -296,7 +323,273 @@ let pendingRefresh = false;
         warning.textContent = text;
     }
 
+function closeProtectedView() {
+    window.clearTimeout(recoveryPoll);
+    recoveryPoll = 0;
+    recoveryRounds = 0;
+    recoverySnapshot = null;
+    recoveryBox.hidden = true;
+    recoveryPreview.hidden = true;
+    recoveryDetails.open = false;
+    recoveryList.replaceChildren();
+    recoveryPreview.replaceChildren();
+    recoveryMessage.textContent = '';
+    host.classList.remove('folio-protected');
+    nativeList?.classList.remove('folio-native-hidden');
+}
+
+function inspectMissingPrompts() {
+    const pm = manager();
+    const settings = pm?.serviceSettings;
+    const character = pm?.activeCharacter;
+    const preset = presetName();
+
+    if (!pm || !settings || character == null || !preset || !nativeList?.isConnected) return null;
+    if (!Array.isArray(settings.prompts) || !settings.prompts.length) return null;
+    if (typeof pm.getPromptOrderForCharacter !== 'function' || typeof pm.getPromptById !== 'function') return null;
+
+    const order = pm.getPromptOrderForCharacter(character);
+    if (!Array.isArray(order) || !order.length) return null;
+
+    const ids = order.map(entry => entry?.identifier);
+    if (ids.some(id => typeof id !== 'string' || !id.trim())) return null;
+    if (new Set(ids).size !== ids.length) return null;
+
+    const originals = new Map();
+    const duplicate = new Set();
+
+    for (const source of settings.prompts) {
+        const id = source?.identifier;
+        if (typeof id !== 'string' || !id) continue;
+        if (originals.has(id)) duplicate.add(id);
+        else originals.set(id, source);
+    }
+
+    const rows = nativeRows();
+    const rowMap = new Map();
+    const knownIds = new Set(ids);
+    for (const row of rows) {
+        const id = rowId(row);
+        if (!id || rowMap.has(id) || !knownIds.has(id)) return null;
+        rowMap.set(id, row);
+    }
+
+    const missing = [];
+    const prompts = [];
+    const counts = pm.tokenHandler?.getCounts?.() || {};
+
+    for (let index = 0; index < order.length; index++) {
+        const entry = order[index];
+        const id = ids[index];
+        if (duplicate.has(id)) return null;
+
+        const lookup = pm.getPromptById(id);
+        const original = originals.get(id);
+
+        if (!lookup && !original) {
+            missing.push({
+                id,
+                position: index + 1,
+                enabled: entry.enabled !== false,
+                visible: rowMap.has(id)
+            });
+            continue;
+        }
+
+        if (!lookup || !original || lookup.identifier !== id) return null;
+
+        prompts.push({
+            id,
+            name: String(original.name || '未命名条目'),
+            enabled: entry.enabled !== false,
+            tokens: counts[id] == null ? '-' : String(counts[id]),
+            canEdit: false,
+            canToggle: false,
+            decorations: { leading: [], trailing: [] }
+        });
+    }
+
+    if (!missing.length || !prompts.length) return null;
+
+    const visibleValid = rows.map(rowId).filter(id => originals.has(id));
+    if (visibleValid.length !== prompts.length || visibleValid.some((id, index) => id !== prompts[index].id)) return null;
+
+    if (pm !== manager() || preset !== presetName() || settings !== pm.serviceSettings || character !== pm.activeCharacter) return null;
+
+    return {
+        pm,
+        settings,
+        character,
+        preset,
+        order,
+        prompts,
+        missing,
+        signature: JSON.stringify([preset, order, prompts.map(item => [item.id, item.name, item.enabled]), missing])
+    };
+}
+
+function makeProtectedPrompt(prompt) {
+    const row = create('div', 'folio-recovery-prompt');
+    const name = create('span', 'folio-recovery-name', prompt.name);
+    const state = create('span', 'folio-recovery-state', prompt.enabled ? '开启' : '关闭');
+    const tokens = create('span', 'folio-recovery-tokens', prompt.tokens);
+    if (!prompt.enabled) row.classList.add('folio-recovery-disabled');
+    row.append(name, state, tokens);
+    return row;
+}
+
+function makeProtectedGroup(group) {
+    const wrapper = create('details', 'folio-recovery-group');
+    const title = create('summary', 'folio-recovery-group-title');
+    const name = create('span', 'folio-recovery-name', group.name);
+    const enabled = group.children.filter(item => item.enabled).length;
+    const count = create('span', 'folio-recovery-count', `${enabled}/${group.children.length}`);
+    title.append(name, count);
+    wrapper.appendChild(title);
+    wrapper.open = !group.collapsed;
+    for (const prompt of group.children) {
+        wrapper.appendChild(makeProtectedPrompt(prompt));
+    }
+    return wrapper;
+}
+
+function queueProtectedCheck() {
+    window.clearTimeout(recoveryPoll);
+    const delays = [2000, 4000, 8000, 15000, 30000];
+    if (destroyed || !recoverySnapshot || recoveryRounds >= delays.length) return;
+    const snapshot = recoverySnapshot;
+    const delay = delays[recoveryRounds++];
+    recoveryPoll = window.setTimeout(() => {
+        recoveryPoll = 0;
+        if (destroyed || recoverySnapshot !== snapshot || operationBusy || sortingBusy || manualSync) return;
+        if (manager() !== snapshot.pm || presetName() !== snapshot.preset || snapshot.pm.activeCharacter !== snapshot.character || snapshot.pm.serviceSettings !== snapshot.settings) {
+            resetPreset();
+            return;
+        }
+        scheduleSync(0);
+    }, delay);
+}
+
+function showProtectedView() {
+    if (destroyed || operationBusy || sortingBusy || !groupModule) return false;
+
+    try {
+        const snapshot = inspectMissingPrompts();
+        if (!snapshot) return false;
+
+        const model = groupModule.buildModel(snapshot.settings, snapshot.prompts, snapshot.preset);
+        if (!model || model.preset !== snapshot.preset || !Array.isArray(model.items) || !Array.isArray(model.groups)) return false;
+
+        const displayed = [];
+        for (const item of model.items) {
+            if (item.type === 'prompt') displayed.push(item.prompt.id);
+            else if (item.type === 'group' && Array.isArray(item.group?.children)) {
+                for (const prompt of item.group.children) displayed.push(prompt.id);
+            } else return false;
+        }
+
+        const expected = new Set(snapshot.prompts.map(prompt => prompt.id));
+        if (displayed.length !== expected.size || new Set(displayed).size !== expected.size || displayed.some(id => !expected.has(id))) return false;
+
+        const same = recoverySnapshot && recoverySnapshot.pm === snapshot.pm && recoverySnapshot.settings === snapshot.settings && recoverySnapshot.character === snapshot.character && recoverySnapshot.signature === snapshot.signature;
+
+        if (!same) {
+            const fragment = document.createDocumentFragment();
+            for (const item of model.items) {
+                fragment.appendChild(item.type === 'group' ? makeProtectedGroup(item.group) : makeProtectedPrompt(item.prompt));
+            }
+
+            const problems = document.createDocumentFragment();
+            for (const item of snapshot.missing) {
+                const row = create('div', 'folio-recovery-problem');
+                const position = create('strong', '', `原排列第 ${item.position} 条`);
+                const id = create('span', '', item.id);
+                const state = create('small', '', `原状态：${item.enabled ? '开启' : '关闭'} · ${item.visible ? '页面仍有残留' : '页面未显示'}`);
+                row.append(position, id, state);
+                problems.appendChild(row);
+            }
+
+            recoveryPreview.replaceChildren(fragment);
+            recoveryList.replaceChildren(problems);
+            recoveryDetails.open = false;
+            recoveryRounds = 0;
+        }
+
+        window.clearTimeout(recoveryTimer);
+        recoveryTimer = 0;
+        current = null;
+        lastSignature = '';
+        recoverySnapshot = snapshot;
+        previewArea.hidden = true;
+        foldButton.hidden = true;
+        resyncButton.hidden = true;
+        recoveryBox.hidden = false;
+        recoveryPreview.hidden = false;
+        host.classList.add('folio-protected');
+        nativeList.classList.add('folio-native-hidden');
+        summary.textContent = `${snapshot.prompts.length} 条 · ${model.groups.length} 组 · ${snapshot.missing.length} 条异常`;
+        recoveryMessage.textContent = `有 ${snapshot.missing.length} 条排列记录暂时找不到原件。其余 ${snapshot.prompts.length} 条已尝试按原分组显示，未清理排列或个人分组记录。`;
+        setWarning('');
+        queueProtectedCheck();
+        return true;
+    } catch (error) {
+        console.warn('[Folio] 只读分组恢复失败', error);
+        return false;
+    }
+}
+
+function exportRecoveryBackup() {
+    try {
+        const previous = recoverySnapshot;
+        if (!previous || destroyed || operationBusy || sortingBusy) throw new Error('请等待当前操作完成');
+        const latest = inspectMissingPrompts();
+        if (!latest || latest.pm !== previous.pm || latest.settings !== previous.settings || latest.character !== previous.character || latest.signature !== previous.signature) {
+            scheduleSync(0);
+            throw new Error('预设已经变化，请重新检查');
+        }
+
+        const personal = JSON.parse(localStorage.getItem('ruru_folio_personal_v2') || '{}');
+        const key = 'preset:' + encodeURIComponent(latest.preset);
+        const backup = {
+            format: 'folio-recovery-backup',
+            schema: 1,
+            exportedAt: new Date().toISOString(),
+            preset: latest.preset,
+            order: latest.order,
+            prompts: latest.settings.prompts,
+            missing: latest.missing,
+            personalRecord: personal?.[key] ?? null
+        };
+
+        const text = JSON.stringify(backup, null, 2);
+        const blob = new Blob([text], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = create('a');
+        link.href = url;
+        link.download = `Folio-recovery-${Date.now()}.json`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 30000);
+        recoveryMessage.textContent = '已请求下载异常备份，请在手机文件中确认。备份包含提示词正文，请妥善保管。';
+    } catch (error) {
+        recoveryMessage.textContent = '备份失败：' + error.message;
+    }
+}
+
+recoveryBackup.addEventListener('click', exportRecoveryBackup);
+
+recoveryRetry.addEventListener('click', () => {
+    if (destroyed || operationBusy || sortingBusy || manualSync) return;
+    recoveryRounds = 0;
+    recoveryMessage.textContent = '正在重新核对原件和排列记录……';
+    window.clearTimeout(recoveryPoll);
+    recoveryPoll = 0;
+    void retryNativeSync();
+});
+
 function clearRecovery() {
+    if (recoverySnapshot || !recoveryBox.hidden) closeProtectedView();
     window.clearTimeout(recoveryTimer);
     recoveryTimer = 0;
     recoveryCount = 0;
@@ -349,7 +642,8 @@ async function retryNativeSync() {
             throw new Error('原生排列存在空白或重复标识，请先核对预设备份');
         }
         if (ids.some(id => !pm.getPromptById(id))) {
-            throw new Error('原生排列引用了找不到的提示词，未自动修改数据');
+            if (showProtectedView()) return;
+            throw new Error('原生排列存在缺失原件，未修改任何数据');
         }
         if (typeof pm.render === 'function') {
             await Promise.race([
@@ -362,6 +656,10 @@ async function retryNativeSync() {
         scheduleSync(100);
     } catch (error) {
         if (!destroyed && preset === presetName() && manager() === pm && !current) {
+            if (recoverySnapshot) {
+                closeProtectedView();
+                restoreNative();
+            }
             summary.textContent = '等待同步';
             setWarning(error.message + '，暂时使用原生列表。');
             resyncButton.hidden = false;
@@ -378,6 +676,7 @@ resyncButton.addEventListener('click', () => {
 });
 
 function restoreNative() {
+    if (recoverySnapshot || !recoveryBox.hidden) closeProtectedView();
     nativeList?.classList.remove(
         'folio-native-hidden'
     );
@@ -1347,6 +1646,8 @@ function sync(ticket, attempt = 0) {
         tools?.refreshTokens();
 
     } catch (error) {
+        if (recoverySnapshot && showProtectedView()) return;
+
         if (attempt < 6) {
             timer = window.setTimeout(
                 () => sync(ticket, attempt + 1),
@@ -1358,6 +1659,12 @@ function sync(ticket, attempt = 0) {
 
         current = null;
         lastSignature = '';
+
+        drag?.cancel();
+        management?.close();
+        tools?.reset();
+
+        if (showProtectedView()) return;
 
         restoreNative();
 
@@ -1505,6 +1812,7 @@ scheduleSync(120);
         );
 
         listObserver?.disconnect();
+        clearRecovery();
 
         nativeList = list;
 
