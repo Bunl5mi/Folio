@@ -192,7 +192,7 @@ let pendingRefresh = false;
     let listObserver = null;
     let timer = 0;
     let revision = 0;
-    let preview = false;
+  
     let lastSignature = '';
 
     const subscriptions = [];
@@ -217,10 +217,7 @@ let pendingRefresh = false;
                 全部展开
             </button>
 
-            <button type="button"
-                class="folio-view">
-                分组条目
-            </button>
+
         </div>
 
         <div class="folio-warning" hidden></div>
@@ -233,7 +230,6 @@ let pendingRefresh = false;
     const find = selector => host.querySelector(selector);
 
     const summary = find('.folio-summary');
-    const viewButton = find('.folio-view');
     const foldButton = find('.folio-fold-all');
     const warning = find('.folio-warning');
     const previewArea = find('.folio-preview');
@@ -292,40 +288,48 @@ let pendingRefresh = false;
         warning.textContent = text;
     }
 
-    function restoreNative() {
-        nativeList?.classList.remove(
-            'folio-native-hidden'
-        );
+function restoreNative() {
+    nativeList?.classList.remove(
+        'folio-native-hidden'
+    );
 
-        previewArea.hidden = true;
-        foldButton.hidden = true;
-        viewButton.textContent = '分组条目';
-    }
-
-    function showPreview() {
-        if (!current || !nativeList?.isConnected) {
-            restoreNative();
-            return;
-        }
-
-        nativeList.classList.add(
-            'folio-native-hidden'
-        );
-
-        previewArea.hidden = false;
-        foldButton.hidden = !current.groups.length;
-        viewButton.textContent = '原生条目';
-
-        if (!generation?.ready) {
-    setWarning('分组过滤接口未连接');
-} else if (generation.error) {
-    setWarning(generation.error);
-} else {
-    setWarning('');
+    previewArea.hidden = true;
+    foldButton.hidden = true;
 }
 
+function waitingForPreset() {
+    nativeList?.classList.add(
+        'folio-native-hidden'
+    );
 
+    previewArea.hidden = true;
+    foldButton.hidden = true;
+}
+
+function showPreview() {
+    if (!current || !nativeList?.isConnected) {
+        restoreNative();
+        return;
     }
+
+    nativeList.classList.add(
+        'folio-native-hidden'
+    );
+
+    previewArea.hidden = false;
+
+    foldButton.hidden =
+        !current.groups.length;
+
+    if (!generation?.ready) {
+        setWarning('分组过滤接口未连接');
+    } else if (generation.error) {
+        setWarning(generation.error);
+    } else {
+        setWarning('');
+    }
+}
+
 
     function foldKey(group) {
         return JSON.stringify([
@@ -981,12 +985,8 @@ tools?.updateGroupTokens(group, bar);
 
         refreshFoldButton();
 
-        if (preview) {
-            showPreview();
-        } else {
-            restoreNative();
-            setWarning('');
-        }
+showPreview();
+
     }
 
     function readModel() {
@@ -1193,79 +1193,72 @@ function updateExistingModel(next) {
     return true;
 }
 
+function sync(ticket, attempt = 0) {
+    if (destroyed || ticket !== revision) {
+        return;
+    }
 
-    function sync(ticket, attempt = 0) {
-        if (destroyed || ticket !== revision) return;
+    if (!nativeList?.isConnected) {
+        restoreNative();
+        return;
+    }
 
-        if (!nativeList?.isConnected) {
-            restoreNative();
+    try {
+        const model = readModel();
+
+        if (
+            ticket !== revision ||
+            model.preset !== presetName()
+        ) {
             return;
         }
 
-        try {
-            const model = readModel();
+        const signature = JSON.stringify(model);
 
-            if (
-                ticket !== revision ||
-                model.preset !== presetName()
-            ) return;
+        if (
+            !current ||
+            signature !== lastSignature
+        ) {
+            const updated =
+                updateExistingModel(model);
 
-            const signature = JSON.stringify(model);
-
-            if (
-    !current ||
-    signature !== lastSignature
-) {
-    const updated = updateExistingModel(model);
-
-    lastSignature = signature;
-
-    if (!updated) {
-        current = model;
-        render();
-    } else if (preview) {
-        showPreview();
-    } else {
-        setWarning('');
-    }
-
-} else if (preview) {
-    showPreview();
-
-} else {
-    setWarning('');
-}
-
-
-            tools?.refreshTokens();
-
-viewButton.disabled = false;
-
-
-        } catch (error) {
-            if (attempt < 5) {
-                timer = window.setTimeout(
-                    () => sync(ticket, attempt + 1),
-                    [80, 160, 320, 600, 1000][attempt]
-                );
-
-                return;
+            if (!updated) {
+                current = model;
+                render();
+            } else {
+                showPreview();
             }
 
-            current = null;
-            lastSignature = '';
-
-            restoreNative();
-
-            viewButton.disabled = true;
-
-            summary.textContent = '等待同步';
-
-            setWarning(
-                error.message + '，暂时使用原生列表。'
-            );
+            lastSignature = signature;
+        } else {
+            showPreview();
         }
+
+        tools?.refreshTokens();
+
+    } catch (error) {
+        if (attempt < 5) {
+            timer = window.setTimeout(
+                () => sync(ticket, attempt + 1),
+                [80, 160, 320, 600, 1000][attempt]
+            );
+
+            return;
+        }
+
+        current = null;
+        lastSignature = '';
+
+        restoreNative();
+
+        summary.textContent = '等待同步';
+
+        setWarning(
+            error.message + '，暂时使用原生列表。'
+        );
     }
+}
+
 
     function scheduleSync(delay = 80) {
     if (destroyed) return;
@@ -1316,20 +1309,18 @@ tools?.reset();
     }
 
     current = null;
+lastSignature = '';
 
-        lastSignature = '';
+waitingForPreset();
 
-        restoreNative();
+itemsArea.replaceChildren();
 
-        itemsArea.replaceChildren();
+summary.textContent = '正在同步预设';
 
-        viewButton.disabled = true;
+setWarning('');
 
-        summary.textContent = '正在同步预设';
+scheduleSync(120);
 
-        setWarning('');
-
-        scheduleSync(120);
     }
 
     function watchList(list) {
@@ -1403,21 +1394,24 @@ tools?.reset();
 
         nativeList = list;
 
-        current = null;
-        lastSignature = '';
+current = null;
+lastSignature = '';
 
-        restoreNative();
+if (!list) {
+    host.remove();
+    return;
+}
 
-        if (!list) {
-            host.remove();
-            return;
-        }
+list.before(host);
 
-        list.before(host);
+waitingForPreset();
 
-        watchList(list);
+summary.textContent = '正在读取预设';
 
-        scheduleSync(50);
+watchList(list);
+
+scheduleSync(50);
+
     }
 
     function onPresetChange(event) {
@@ -1489,23 +1483,7 @@ let sortingBusy = false;
 
 
 
-    viewButton.addEventListener('click', () => {
-        if (!current) return;
 
-        if (current.preset !== presetName()) {
-            resetPreset();
-            return;
-        }
-
-        preview = !preview;
-
-        if (preview) {
-            showPreview();
-        } else {
-            restoreNative();
-            setWarning('');
-        }
-    });
 
     foldButton.addEventListener('click', () => {
         if (!current) return;
@@ -1689,11 +1667,11 @@ tools = modules[7].createTools({
     },
 
     showGroups() {
-        if (!current) return;
+    if (!current) return;
 
-        preview = true;
-        showPreview();
-    },
+    showPreview();
+},
+
 
     expandGroup(group) {
     if (!current || !isFolded(group)) {
@@ -1794,9 +1772,6 @@ actions = actionModule.createActions({
         current.preset === presetName()
 });
 
-
-            viewButton.disabled = true;
-
             document.addEventListener(
                 'change',
                 onPresetChange,
@@ -1833,11 +1808,16 @@ console.error('[Folio]', VERSION, error);
             const list = document.querySelector(LIST);
 
             if (list) {
-                list.before(host);
+    list.before(host);
 
-                viewButton.disabled = true;
+    restoreNative();
 
-                summary.textContent = '加载失败';
+    list.classList.remove(
+        'folio-native-hidden'
+    );
+
+    summary.textContent = '加载失败';
+
 
                 setWarning(
     'Folio 加载失败：' +
