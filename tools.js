@@ -763,12 +763,15 @@ if (
             }
         );
 
-        deleteButton.style.color = '#c37373';
+                deleteButton.style.color = '#c37373';
     }
 }
 
+        });
+    }
 
 function updateGroupTokens(group, bar) {
+
     if (!group || !bar) return;
 
     let amount = 0;
