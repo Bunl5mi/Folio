@@ -1303,6 +1303,160 @@
     display: none !important;
 }
 
+/* 原生提示词查看 */
+
+#completion_prompt_manager_list.folio-native-hidden.folio-inspect-layout {
+    display: block !important;
+    position: fixed !important;
+    left: -200vw !important;
+    top: 0 !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: min(90vw, 540px) !important;
+    height: auto !important;
+    max-height: 80dvh !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    margin: 0 !important;
+    z-index: -1 !important;
+}
+
+#folio-preset-root.folio-inspect-mode > .folio-preview,
+#folio-preset-root.folio-inspect-mode > .folio-toolbar,
+#folio-preset-root.folio-inspect-mode > .folio-warning,
+#folio-preset-root.folio-inspect-mode > .folio-resync,
+#folio-preset-root.folio-inspect-mode > .fs-search,
+#folio-preset-root.folio-inspect-mode > .fs-navigation,
+#folio-preset-root.folio-inspect-mode > .fs-shade {
+    display: none !important;
+}
+
+#folio-preset-root .folio-inspect-direct-bar {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 6px 0 10px;
+    padding: 9px 14px 14px;
+    background: var(--folio-soft);
+    border: 0;
+    border-radius: 0;
+    color: inherit;
+    font-family: inherit;
+}
+
+#folio-preset-root .folio-inspect-direct-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 43px;
+    gap: 14px;
+}
+
+#folio-preset-root .folio-inspect-direct-head strong {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+#folio-preset-root .folio-inspect-direct-head .folio-inspect-back {
+    min-height: 43px;
+    padding: 0 3px;
+    font-size: 13px;
+    font-weight: 450;
+    opacity: .6;
+}
+
+#folio-preset-root .folio-inspect-direct-note {
+    font-size: 12px;
+    line-height: 1.75;
+    opacity: .65;
+    overflow-wrap: anywhere;
+}
+
+#completion_prompt_manager_list.folio-native-hidden.folio-inspect-direct {
+    display: block !important;
+    position: relative !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 0 14px !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct > :not(.folio-inspect-selected) {
+    display: none !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct > .folio-inspect-selected {
+    display: flex !important;
+    align-items: center !important;
+    min-width: 0 !important;
+    width: 100% !important;
+    min-height: 52px !important;
+    padding: 8px 12px !important;
+    margin: 0 !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: none !important;
+    box-sizing: border-box !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct .folio-inspect-selected > :not(.completion_prompt_manager_prompt_name) {
+    display: none !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct .completion_prompt_manager_prompt_name {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    overflow: visible !important;
+    white-space: normal !important;
+    opacity: 1 !important;
+    pointer-events: none !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct .completion_prompt_manager_prompt_name > :not(.folio-inspect-original) {
+    display: none !important;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct .folio-inspect-original {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 46px !important;
+    padding: 6px 5px !important;
+    box-sizing: border-box !important;
+    font-family: inherit !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    line-height: 1.6 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+    text-decoration: underline !important;
+    text-underline-offset: 4px !important;
+    cursor: pointer !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+    touch-action: manipulation !important;
+    -webkit-tap-highlight-color: transparent;
+}
+
+#completion_prompt_manager_list.folio-inspect-direct .folio-inspect-original:active {
+    opacity: .45 !important;
+}
+
+
 #completion_prompt_manager:has(
     #folio-preset-root .folio-preview:not([hidden]),
     #folio-preset-root.folio-protected

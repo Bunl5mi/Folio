@@ -305,6 +305,191 @@ let pendingRefresh = false;
     const previewArea = find('.folio-preview');
     const itemsArea = find('.folio-items');
 
+    let nativeInspectSession = null;
+
+    function closeNativeInspect(restorePosition = true) {
+        const session = nativeInspectSession;
+        if (!session) return;
+        nativeInspectSession = null;
+
+        session.observer?.disconnect();
+        window.clearTimeout(session.timeout);
+        window.clearInterval(session.monitor);
+        document.removeEventListener('keydown', session.keyboard, true);
+        session.target.removeEventListener('click', session.clicked, true);
+        session.list.classList.remove('folio-inspect-direct');
+        session.row.classList.remove('folio-inspect-selected');
+        session.target.classList.remove('folio-inspect-original');
+        session.bar.remove();
+        host.classList.remove('folio-inspect-mode');
+
+        if (
+            restorePosition &&
+            !destroyed &&
+            current &&
+            presetName() === session.preset &&
+            nativeList === session.list
+        ) {
+            for (const item of session.positions) {
+                if (item.node.isConnected) item.node.scrollTop = item.top;
+            }
+        }
+    }
+
+    function openNativeInspect(result, prompt, preset) {
+        closeNativeInspect(false);
+
+        if (
+            destroyed ||
+            operationBusy ||
+            sortingBusy ||
+            !current ||
+            current.preset !== preset ||
+            presetName() !== preset ||
+            nativeList !== result.list ||
+            manager() !== result.pm ||
+            result.pm.activeCharacter !== result.character ||
+            result.pm.serviceSettings !== result.settings ||
+            !result.target.isConnected ||
+            result.row.parentElement !== result.list ||
+            !result.row.contains(result.target) ||
+            rowId(result.row) !== prompt.id
+        ) return;
+
+        const positions = [];
+        let parent = host.parentElement;
+        while (parent) {
+            if (parent.scrollHeight > parent.clientHeight) {
+                positions.push({ node: parent, top: parent.scrollTop });
+            }
+            parent = parent.parentElement;
+        }
+
+        const bar = create('section', 'folio-inspect-direct-bar');
+        const head = create('div', 'folio-inspect-direct-head');
+        const title = create('strong', '', '原生查看');
+        const back = create('button', 'folio-inspect-back', '返回 ×');
+        back.type = 'button';
+        back.setAttribute('aria-label', '返回 Folio 分组');
+        head.append(title, back);
+
+        const note = create('div', 'folio-inspect-direct-note', '自动查看未打开，请直接点击下方酒馆原生条目名称。');
+        note.setAttribute('role', 'status');
+        bar.append(head, note);
+
+        const session = {
+            ...result,
+            bar,
+            positions,
+            preset,
+            observer: null,
+            monitor: 0,
+            timeout: 0,
+            clicked: null,
+            keyboard: null
+        };
+
+        nativeInspectSession = session;
+
+        function validSession() {
+            return Boolean(
+                !destroyed &&
+                nativeInspectSession === session &&
+                current &&
+                current.preset === preset &&
+                presetName() === preset &&
+                manager() === session.pm &&
+                session.pm.activeCharacter === session.character &&
+                session.pm.serviceSettings === session.settings &&
+                nativeList === session.list &&
+                session.list.isConnected &&
+                session.row.parentElement === session.list &&
+                session.target.isConnected &&
+                session.row.contains(session.target) &&
+                rowId(session.row) === prompt.id
+            );
+        }
+
+        function popupVisible() {
+            const popup = document.getElementById('completion_prompt_manager_popup');
+            const inspect = document.getElementById('completion_prompt_manager_popup_inspect');
+            if (!popup || !inspect || !popup.contains(inspect)) return false;
+            if (popup.hidden || inspect.hidden || popup.getAttribute('aria-hidden') === 'true') return false;
+            const rect = inspect.getBoundingClientRect();
+            return Boolean(
+                getComputedStyle(popup).visibility !== 'hidden' &&
+                getComputedStyle(inspect).visibility !== 'hidden' &&
+                rect.width > 0 && rect.height > 0 &&
+                rect.bottom > 0 && rect.right > 0 &&
+                rect.top < window.innerHeight &&
+                rect.left < window.innerWidth
+            );
+        }
+
+        session.clicked = event => {
+            if (!validSession()) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                closeNativeInspect(false);
+                return;
+            }
+
+            note.textContent = '已点击酒馆原生名称，正在等待查看窗口……';
+            window.clearTimeout(session.timeout);
+            session.timeout = window.setTimeout(() => {
+                if (!validSession()) return;
+                if (popupVisible()) {
+                    closeNativeInspect();
+                    return;
+                }
+                note.textContent = 'I07 · 原生名称已点击，仍未检测到查看窗口。请点返回。';
+            }, 1600);
+        };
+
+        session.keyboard = event => {
+            if (event.key !== 'Escape' || nativeInspectSession !== session) return;
+            event.preventDefault();
+            event.stopPropagation();
+            closeNativeInspect();
+        };
+
+        back.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            closeNativeInspect();
+        });
+
+        session.target.addEventListener('click', session.clicked, true);
+        document.addEventListener('keydown', session.keyboard, true);
+
+        session.row.classList.add('folio-inspect-selected');
+        session.target.classList.add('folio-inspect-original');
+        session.list.classList.add('folio-inspect-direct');
+        host.classList.add('folio-inspect-mode');
+        host.appendChild(bar);
+
+        session.observer = new MutationObserver(() => {
+            if (nativeInspectSession !== session) return;
+            if (!validSession()) closeNativeInspect(false);
+        });
+        session.observer.observe(session.list, { childList: true, subtree: true });
+
+        session.monitor = window.setInterval(() => {
+            if (nativeInspectSession !== session) return;
+            if (!validSession()) {
+                closeNativeInspect(false);
+                return;
+            }
+            if (popupVisible()) closeNativeInspect();
+        }, 120);
+
+        requestAnimationFrame(() => {
+            if (!validSession()) return;
+            bar.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+            session.target.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+        });
+    }
+
     function create(tag, cls, text) {
         const node = document.createElement(tag);
 
@@ -507,6 +692,7 @@ function queueProtectedCheck() {
 
 function showProtectedView() {
     if (destroyed || operationBusy || sortingBusy || !groupModule) return false;
+    closeNativeInspect(false);
 
     try {
         const snapshot = inspectMissingPrompts();
@@ -711,6 +897,7 @@ resyncButton.addEventListener('click', () => {
 });
 
 function restoreNative() {
+    closeNativeInspect(false);
     if (recoverySnapshot || !recoveryBox.hidden) closeProtectedView();
     nativeList?.classList.remove(
         'folio-native-hidden'
@@ -721,6 +908,7 @@ function restoreNative() {
 }
 
 function waitingForPreset() {
+    closeNativeInspect(false);
     clearRecovery();
     nativeList?.classList.add(
         'folio-native-hidden'
@@ -1032,7 +1220,19 @@ function inspectPrompt(prompt, row) {
                 throw new Error('I00 · 查看模块未更新，请刷新酒馆页面');
             }
 
-            await instance.inspect(prompt.id, preset);
+            const result = await instance.inspect(prompt.id, preset);
+
+            if (
+                result?.fallback &&
+                !destroyed &&
+                instance === actions &&
+                row.isConnected &&
+                presetName() === preset &&
+                !operationBusy &&
+                !sortingBusy
+            ) {
+                openNativeInspect(result, prompt, preset);
+            }
         } catch (error) {
             if (
                 !destroyed &&
@@ -1107,7 +1307,7 @@ const name = create(
 
 name.type = 'button';
 name.title = prompt.name;
-name.dataset.inspectVersion = '2';
+name.dataset.inspectVersion = '3';
 name.setAttribute('aria-label', '查看提示词：' + prompt.name);
 name.setAttribute('aria-haspopup', 'dialog');
 
@@ -1816,6 +2016,7 @@ function sync(ticket, attempt = 0) {
 
     function resetPreset() {
     if (destroyed) return;
+    closeNativeInspect(false);
     clearRecovery();
 
     drag?.cancel();
@@ -1926,6 +2127,7 @@ scheduleSync(120);
         );
 
         listObserver?.disconnect();
+        closeNativeInspect(false);
         clearRecovery();
 
         nativeList = list;
@@ -2037,6 +2239,7 @@ let sortingBusy = false;
 
     function destroy() {
     destroyed = true;
+    closeNativeInspect(false);
     clearRecovery();
     revision++;
     operationRevision++;
@@ -2093,7 +2296,7 @@ tools?.dispose();
     import('../../../openai.js'),
     import('../../../../script.js'),
     import('./groups.js'),
-    import('./actions.js?v=0.3.2&inspect=2'),
+    import('./actions.js?v=0.3.2&inspect=3'),
     import('./generation.js'),
 import('./drag.js'),
 import('./management.js'),

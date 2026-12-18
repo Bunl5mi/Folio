@@ -171,6 +171,14 @@ export function createActions({
     let active = null;
     let disposed = false;
     let inspectRevision = 0;
+    let inspectLayout = null;
+
+    function releaseInspectLayout() {
+        if (!inspectLayout) return;
+        const previous = inspectLayout;
+        inspectLayout = null;
+        previous.list.classList.remove('folio-inspect-layout');
+    }
 
     function assertReady(preset) {
         if (
@@ -270,17 +278,13 @@ export function createActions({
 
     function inspect(id, preset) {
         const ticket = ++inspectRevision;
+        releaseInspectLayout();
         return inspectNative(id, preset, ticket);
     }
 
     function inspectVisible() {
-        const popup = document.getElementById(
-            'completion_prompt_manager_popup'
-        );
-
-        const inspector = document.getElementById(
-            'completion_prompt_manager_popup_inspect'
-        );
+        const popup = document.getElementById('completion_prompt_manager_popup');
+        const inspector = document.getElementById('completion_prompt_manager_popup_inspect');
 
         if (!popup || !inspector || !popup.contains(inspector)) return false;
         if (popup.hidden || inspector.hidden) return false;
@@ -296,9 +300,16 @@ export function createActions({
             inspectStyle.visibility === 'hidden'
         ) return false;
 
+        const rect = inspector.getBoundingClientRect();
+
         return Boolean(
-            inspector.getClientRects().length &&
-            popup.getClientRects().length
+            rect.width > 0 &&
+            rect.height > 0 &&
+            popup.getClientRects().length &&
+            rect.bottom > 0 &&
+            rect.right > 0 &&
+            rect.top < window.innerHeight &&
+            rect.left < window.innerWidth
         );
     }
 
@@ -382,16 +393,83 @@ export function createActions({
             throw new Error('I05 · 当前酒馆的查看入口不支持点击');
         }
 
-        target.click();
+        await wait(0);
 
-        for (const delay of [0, 40, 90, 160, 250, 400]) {
-            if (delay) await wait(delay);
-            if (!valid()) return false;
-            if (getPreset() !== preset || getManager() !== pm || pm.activeCharacter !== character || pm.serviceSettings !== settings) return false;
-            if (inspectVisible()) return true;
+        if (!valid()) return false;
+        checkContext();
+
+        const list = getList();
+
+        if (!list?.isConnected || getRow(list, id) !== row || !target.isConnected || !row.contains(target)) {
+            throw new Error('I04 · 原生列表已经变化，请重新点击');
         }
 
-        throw new Error('I06 · 已触发原生查看入口，但未检测到 Inspect 窗口');
+        if (active) throw new Error('请等待条目操作完成');
+
+        if (inspectVisible()) return true;
+
+        const layout = { list, ticket };
+        inspectLayout = layout;
+        list.classList.add('folio-inspect-layout');
+
+        try {
+            void list.offsetWidth;
+            await wait(32);
+
+            if (!valid()) return false;
+            checkContext();
+
+            if (
+                getList() !== list ||
+                getRow(list, id) !== row ||
+                !target.isConnected ||
+                !row.contains(target) ||
+                active
+            ) {
+                throw new Error('I04 · 原生查看入口正在刷新');
+            }
+
+            const click = new MouseEvent('click', {
+                bubbles: true,
+                cancelable: true,
+                composed: true,
+                view: window,
+                detail: 1,
+                button: 0,
+                buttons: 0
+            });
+
+            target.dispatchEvent(click);
+
+            for (const delay of [0, 40, 80, 140, 220, 350, 500]) {
+                if (delay) await wait(delay);
+                if (!valid()) return false;
+                checkContext();
+                if (inspectVisible()) return true;
+            }
+
+            if (
+                getList() !== list ||
+                getRow(list, id) !== row ||
+                !row.contains(target)
+            ) {
+                throw new Error('I04 · 原生条目已刷新，请重新点击');
+            }
+
+            return {
+                fallback: true,
+                list,
+                row,
+                target,
+                pm,
+                character,
+                settings
+            };
+        } finally {
+            if (inspectLayout === layout) {
+                releaseInspectLayout();
+            }
+        }
     }
 
     function edit(id, preset) {
@@ -411,6 +489,7 @@ export function createActions({
     function dispose() {
         disposed = true;
         inspectRevision++;
+        releaseInspectLayout();
         active = null;
     }
 
