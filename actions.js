@@ -7,6 +7,8 @@ const TOGGLE = '.prompt-manager-toggle-action';
 
 const EDIT = '.prompt-manager-edit-action';
 
+const INSPECT = '.prompt-manager-inspect-action';
+
 function available(node) {
     return Boolean(
         node &&
@@ -50,6 +52,9 @@ export function getPromptActions(row) {
         ),
         canEdit: available(
             row?.querySelector(EDIT)
+        ),
+        canInspect: available(
+            row?.querySelector(INSPECT)
         )
     };
 }
@@ -265,6 +270,20 @@ export function createActions({
         }
     }
 
+    function inspect(id, preset) {
+        if (active) {
+            throw new Error('请等待条目操作完成');
+        }
+
+        const { button } = resolve(
+            id,
+            INSPECT,
+            preset
+        );
+
+        button.click();
+    }
+
     function edit(id, preset) {
         if (active) {
             throw new Error('请等待条目操作完成');
@@ -287,6 +306,7 @@ export function createActions({
     return {
         toggle,
         edit,
+        inspect,
         dispose,
         get busy() {
             return active !== null;

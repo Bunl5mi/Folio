@@ -2,9 +2,10 @@
 
 #folio-extension-control {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 15px;
+    gap: 0 15px;
     width: 100%;
     min-height: 52px;
     margin: 8px 0;
@@ -136,6 +137,199 @@
 .folio-master-switch:focus-visible {
     outline: 1px solid currentColor;
     outline-offset: 2px;
+}
+
+/* Roll 排查 */
+
+#folio-extension-control .fr-diagnostic {
+    display: block;
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    border-top: .5px solid color-mix(in srgb, currentColor 10%, transparent);
+    background: transparent;
+    box-shadow: none;
+    color: inherit;
+    font-family: inherit;
+}
+
+#folio-extension-control .fr-diagnostic * {
+    box-sizing: border-box;
+}
+
+#folio-extension-control .fr-diagnostic [hidden] {
+    display: none !important;
+}
+
+#folio-extension-control .fr-diagnostic > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 42px;
+    padding: 0 4px 0 0;
+    margin: 0;
+    font-size: 12px;
+    font-weight: 450;
+    opacity: .65;
+    list-style: none;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#folio-extension-control .fr-diagnostic > summary::-webkit-details-marker {
+    display: none;
+}
+
+#folio-extension-control .fr-diagnostic > summary::after {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(45deg);
+    transition: transform .18s ease;
+}
+
+#folio-extension-control .fr-diagnostic[open] > summary::after {
+    transform: rotate(225deg);
+}
+
+#folio-extension-control .fr-diagnostic-body {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    padding: 3px 0 17px;
+    min-width: 0;
+    font-size: 12px;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+
+#folio-extension-control .fr-note {
+    font-size: 11.5px;
+    line-height: 1.75;
+    opacity: .58;
+}
+
+#folio-extension-control .fr-diagnostic textarea {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 94px;
+    height: 110px;
+    padding: 11px 12px;
+    margin: 0;
+    color: inherit;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    outline: none;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.55;
+    resize: vertical;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#folio-extension-control .fr-diagnostic textarea::placeholder {
+    color: inherit;
+    font-size: 12px;
+    opacity: .43;
+}
+
+#folio-extension-control .fr-diagnostic textarea:focus {
+    outline: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+    outline-offset: -1px;
+}
+
+#folio-extension-control .fr-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+}
+
+#folio-extension-control .fr-diagnostic button {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 43px;
+    padding: 7px 9px;
+    margin: 0;
+    background: color-mix(in srgb, currentColor 6%, transparent);
+    color: inherit;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    text-shadow: none;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 450;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+
+#folio-extension-control .fr-diagnostic .fr-primary {
+    flex: 1.4;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    font-weight: 550;
+}
+
+#folio-extension-control .fr-diagnostic button:active {
+    opacity: .42;
+}
+
+#folio-extension-control .fr-diagnostic button:disabled {
+    opacity: .35;
+    pointer-events: none;
+}
+
+#folio-extension-control .fr-status {
+    padding: 9px 11px;
+    font-size: 12px;
+    line-height: 1.7;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    overflow-wrap: anywhere;
+}
+
+#folio-extension-control .fr-result {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 3px;
+    border-top: .5px solid color-mix(in srgb, currentColor 11%, transparent);
+    font-size: 12px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#folio-extension-control .fr-result strong {
+    font-size: 13px;
+    font-weight: 550;
+}
+
+#folio-extension-control .fr-result small {
+    font-size: 11px;
+    opacity: .6;
+}
+
+#folio-extension-control .fr-result.fr-hit {
+    border-left: 2px solid currentColor;
+    padding-left: 10px;
+    background: color-mix(in srgb, currentColor 5%, transparent);
 }
 
 /* Folio 搜索与条目工具 */
@@ -2297,6 +2491,46 @@
     letter-spacing: .05px;
     overflow-wrap: anywhere;
     transition: opacity .15s ease;
+}
+
+#folio-preset-root .folio-prompt-name .folio-inspect {
+    display: inline;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font: inherit;
+    letter-spacing: inherit;
+    line-height: inherit;
+    text-align: left;
+    text-decoration: none;
+    vertical-align: baseline;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    transition: opacity .15s ease;
+}
+
+#folio-preset-root .folio-prompt-name .folio-inspect:active {
+    opacity: .45;
+}
+
+#folio-preset-root .folio-prompt-name .folio-inspect:focus-visible {
+    outline: 1px solid currentColor;
+    outline-offset: 3px;
+}
+
+#folio-preset-root .folio-dragging .folio-inspect {
+    pointer-events: none;
 }
 
 #folio-preset-root .folio-member

@@ -16,6 +16,8 @@
     } catch {}
 
     let controlObserver = null;
+    let rollDiagnostic = null;
+    let controlDestroyed = false;
 
     const panel = document.createElement('div');
 
@@ -40,6 +42,11 @@
                 <span class="folio-master-thumb"></span>
             </span>
         </button>
+
+        <details class="fr-diagnostic">
+            <summary>Roll 排查</summary>
+            <div class="fr-diagnostic-body"></div>
+        </details>
     `;
 
     const master = panel.querySelector(
@@ -125,6 +132,31 @@
     updateMaster();
     mountControl();
 
+    const diagnosticDetails = panel.querySelector('.fr-diagnostic');
+    const diagnosticBody = panel.querySelector('.fr-diagnostic-body');
+    let diagnosticLoading = false;
+
+    diagnosticDetails.addEventListener('toggle', async () => {
+        if (!diagnosticDetails.open || diagnosticLoading || rollDiagnostic || controlDestroyed) return;
+        diagnosticLoading = true;
+        diagnosticBody.textContent = '正在读取酒馆检测接口……';
+
+        try {
+            const { createRollDiagnostic } = await import('./roll-diagnostic.js');
+            if (controlDestroyed) return;
+            rollDiagnostic = createRollDiagnostic({
+                root: diagnosticBody,
+                getFolioEnabled: () => enabled
+            });
+        } catch (error) {
+            if (!controlDestroyed) {
+                diagnosticBody.textContent = '检测模块加载失败：' + error.message;
+            }
+        } finally {
+            diagnosticLoading = false;
+        }
+    });
+
     controlObserver = new MutationObserver(() => {
         if (!panel.isConnected) {
             mountControl();
@@ -141,6 +173,9 @@
 
     window[CONTROL] = {
         destroy() {
+            controlDestroyed = true;
+            rollDiagnostic?.dispose();
+            rollDiagnostic = null;
             controlObserver?.disconnect();
 
             master.removeEventListener(
@@ -949,6 +984,45 @@ tools?.refreshTokens();
     }
 }
 
+function inspectPrompt(prompt, row) {
+    if (
+        destroyed ||
+        !actions ||
+        !current ||
+        operationBusy ||
+        sortingBusy ||
+        manualSync ||
+        !row.isConnected
+    ) return;
+
+    if (current.preset !== presetName()) {
+        resetPreset();
+        return;
+    }
+
+    const belongs = current.items.some(item =>
+        item.type === 'prompt'
+            ? item.prompt === prompt
+            : item.group.children.includes(prompt)
+    );
+
+    if (!belongs) {
+        scheduleSync(0);
+        return;
+    }
+
+    try {
+        actions.inspect(prompt.id, current.preset);
+    } catch (error) {
+        if (window.toastr?.warning) {
+            window.toastr.warning(error.message);
+        } else {
+            setWarning(error.message);
+        }
+        scheduleSync(100);
+    }
+}
+
 function editPrompt(prompt) {
     if (
         destroyed ||
@@ -1006,10 +1080,24 @@ const name = create(
 );
 
 const text = create(
-    'span',
+    prompt.canInspect ? 'button' : 'span',
     'folio-prompt-text',
     prompt.name
 );
+
+if (prompt.canInspect) {
+    text.type = 'button';
+    text.classList.add('folio-inspect');
+    text.title = '查看提示词：' + prompt.name;
+    text.setAttribute('aria-label', '查看提示词：' + prompt.name);
+    text.setAttribute('aria-haspopup', 'dialog');
+
+    text.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        inspectPrompt(prompt, row);
+    });
+}
 
 name.appendChild(text);
 
@@ -1477,6 +1565,7 @@ return {
 
     canEdit: controls.canEdit,
     canToggle: controls.canToggle,
+    canInspect: controls.canInspect,
     decorations: actionModule.getPromptDecorations(
     rows[index]
 )
@@ -1499,7 +1588,8 @@ function describe(prompt) {
         prompt.name,
         prompt.decorations,
         prompt.canEdit,
-        prompt.canToggle
+        prompt.canToggle,
+        prompt.canInspect
     ];
 }
 
@@ -1979,7 +2069,7 @@ tools?.dispose();
     import('../../../openai.js'),
     import('../../../../script.js'),
     import('./groups.js'),
-    import('./actions.js?v=0.3.2'),
+    import('./actions.js?v=0.3.2&inspect=1'),
     import('./generation.js'),
 import('./drag.js'),
 import('./management.js'),
