@@ -52,9 +52,6 @@ export function getPromptActions(row) {
         ),
         canEdit: available(
             row?.querySelector(EDIT)
-        ),
-        canInspect: available(
-            row?.querySelector(INSPECT)
         )
     };
 }
@@ -173,6 +170,7 @@ export function createActions({
 }) {
     let active = null;
     let disposed = false;
+    let inspectRevision = 0;
 
     function assertReady(preset) {
         if (
@@ -271,17 +269,129 @@ export function createActions({
     }
 
     function inspect(id, preset) {
+        const ticket = ++inspectRevision;
+        return inspectNative(id, preset, ticket);
+    }
+
+    function inspectVisible() {
+        const popup = document.getElementById(
+            'completion_prompt_manager_popup'
+        );
+
+        const inspector = document.getElementById(
+            'completion_prompt_manager_popup_inspect'
+        );
+
+        if (!popup || !inspector || !popup.contains(inspector)) return false;
+        if (popup.hidden || inspector.hidden) return false;
+        if (popup.getAttribute('aria-hidden') === 'true') return false;
+
+        const popupStyle = getComputedStyle(popup);
+        const inspectStyle = getComputedStyle(inspector);
+
+        if (
+            popupStyle.display === 'none' ||
+            popupStyle.visibility === 'hidden' ||
+            inspectStyle.display === 'none' ||
+            inspectStyle.visibility === 'hidden'
+        ) return false;
+
+        return Boolean(
+            inspector.getClientRects().length &&
+            popup.getClientRects().length
+        );
+    }
+
+    async function inspectNative(id, preset, ticket) {
         if (active) {
             throw new Error('请等待条目操作完成');
         }
 
-        const { button } = resolve(
-            id,
-            INSPECT,
-            preset
-        );
+        assertReady(preset);
 
-        button.click();
+        const pm = getManager();
+        const character = pm?.activeCharacter;
+        const settings = pm?.serviceSettings;
+
+        if (!pm || character == null || !settings) {
+            throw new Error('原生提示词管理器尚未就绪');
+        }
+
+        function valid() {
+            return !disposed && ticket === inspectRevision;
+        }
+
+        function checkContext() {
+            assertReady(preset);
+            if (
+                getManager() !== pm ||
+                pm.activeCharacter !== character ||
+                pm.serviceSettings !== settings
+            ) {
+                throw new Error('预设或角色已经变化，请重新点击');
+            }
+        }
+
+        const delays = [0, 70, 140, 240, 400];
+        let row = null;
+        let target = null;
+
+        for (const delay of delays) {
+            if (delay) await wait(delay);
+            if (!valid()) return false;
+            checkContext();
+
+            if (active) throw new Error('请等待条目操作完成');
+
+            row = getRow(getList(), id);
+            if (!row) continue;
+
+            const cell = row.querySelector(
+                '.completion_prompt_manager_prompt_name'
+            );
+
+            target = cell?.querySelector(INSPECT) || row.querySelector(INSPECT);
+
+            if (target?.isConnected) break;
+        }
+
+        if (!valid()) return false;
+        checkContext();
+
+        if (!row) {
+            throw new Error('I01 · 未找到对应的酒馆原生条目');
+        }
+
+        if (!target?.isConnected || !row.contains(target)) {
+            throw new Error('I02 · 酒馆当前未提供此条目的 Inspect 查看入口');
+        }
+
+        if (
+            target.matches(':disabled, .disabled') ||
+            target.getAttribute('aria-disabled') === 'true' ||
+            target.hidden
+        ) {
+            throw new Error('I03 · 酒馆原生查看入口当前不可用');
+        }
+
+        if (getRow(getList(), id) !== row) {
+            throw new Error('I04 · 原生条目正在刷新，请重新点击');
+        }
+
+        if (typeof target.click !== 'function') {
+            throw new Error('I05 · 当前酒馆的查看入口不支持点击');
+        }
+
+        target.click();
+
+        for (const delay of [0, 40, 90, 160, 250, 400]) {
+            if (delay) await wait(delay);
+            if (!valid()) return false;
+            if (getPreset() !== preset || getManager() !== pm || pm.activeCharacter !== character || pm.serviceSettings !== settings) return false;
+            if (inspectVisible()) return true;
+        }
+
+        throw new Error('I06 · 已触发原生查看入口，但未检测到 Inspect 窗口');
     }
 
     function edit(id, preset) {
@@ -300,6 +410,7 @@ export function createActions({
 
     function dispose() {
         disposed = true;
+        inspectRevision++;
         active = null;
     }
 

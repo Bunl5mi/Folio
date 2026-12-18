@@ -985,18 +985,24 @@ tools?.refreshTokens();
 }
 
 function inspectPrompt(prompt, row) {
-    if (
-        destroyed ||
-        !actions ||
-        !current ||
-        operationBusy ||
-        sortingBusy ||
-        manualSync ||
-        !row.isConnected
-    ) return;
+    if (destroyed || !row.isConnected) return;
+
+    function notice(text) {
+        if (window.toastr?.warning) {
+            window.toastr.warning(text);
+        } else {
+            setWarning(text);
+        }
+    }
+
+    if (!actions || !current || operationBusy || sortingBusy || manualSync) {
+        notice('请等待预设同步完成');
+        return;
+    }
 
     if (current.preset !== presetName()) {
         resetPreset();
+        notice('预设已切换，请重新点击');
         return;
     }
 
@@ -1008,19 +1014,39 @@ function inspectPrompt(prompt, row) {
 
     if (!belongs) {
         scheduleSync(0);
+        notice('条目正在更新，请重新点击');
         return;
     }
 
-    try {
-        actions.inspect(prompt.id, current.preset);
-    } catch (error) {
-        if (window.toastr?.warning) {
-            window.toastr.warning(error.message);
-        } else {
-            setWarning(error.message);
+    const preset = current.preset;
+    const instance = actions;
+    const name = row.querySelector('.folio-inspect');
+
+    if (name?.getAttribute('aria-busy') === 'true') return;
+
+    name?.setAttribute('aria-busy', 'true');
+
+    async function openInspector() {
+        try {
+            if (typeof instance.inspect !== 'function') {
+                throw new Error('I00 · 查看模块未更新，请刷新酒馆页面');
+            }
+
+            await instance.inspect(prompt.id, preset);
+        } catch (error) {
+            if (
+                !destroyed &&
+                instance === actions &&
+                presetName() === preset
+            ) {
+                notice(error.message || '无法打开原生提示词查看窗口');
+            }
+        } finally {
+            name?.removeAttribute('aria-busy');
         }
-        scheduleSync(100);
     }
+
+    void openInspector();
 }
 
 function editPrompt(prompt) {
@@ -1075,29 +1101,21 @@ for (const info of decorations.leading) {
 }
 
 const name = create(
-    'span',
-    'folio-prompt-name'
+    'button',
+    'folio-prompt-name folio-inspect'
 );
 
+name.type = 'button';
+name.title = prompt.name;
+name.dataset.inspectVersion = '2';
+name.setAttribute('aria-label', '查看提示词：' + prompt.name);
+name.setAttribute('aria-haspopup', 'dialog');
+
 const text = create(
-    prompt.canInspect ? 'button' : 'span',
+    'span',
     'folio-prompt-text',
     prompt.name
 );
-
-if (prompt.canInspect) {
-    text.type = 'button';
-    text.classList.add('folio-inspect');
-    text.title = '查看提示词：' + prompt.name;
-    text.setAttribute('aria-label', '查看提示词：' + prompt.name);
-    text.setAttribute('aria-haspopup', 'dialog');
-
-    text.addEventListener('click', event => {
-        event.preventDefault();
-        event.stopPropagation();
-        inspectPrompt(prompt, row);
-    });
-}
 
 name.appendChild(text);
 
@@ -1105,6 +1123,14 @@ for (const info of decorations.trailing) {
     name.appendChild(nativeIcon(info));
 }
 
+name.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    if (itemsArea.classList.contains('folio-dragging')) return;
+
+    inspectPrompt(prompt, row);
+});
 
     const controls = create(
         'div',
@@ -1565,7 +1591,6 @@ return {
 
     canEdit: controls.canEdit,
     canToggle: controls.canToggle,
-    canInspect: controls.canInspect,
     decorations: actionModule.getPromptDecorations(
     rows[index]
 )
@@ -1588,8 +1613,7 @@ function describe(prompt) {
         prompt.name,
         prompt.decorations,
         prompt.canEdit,
-        prompt.canToggle,
-        prompt.canInspect
+        prompt.canToggle
     ];
 }
 
@@ -2069,7 +2093,7 @@ tools?.dispose();
     import('../../../openai.js'),
     import('../../../../script.js'),
     import('./groups.js'),
-    import('./actions.js?v=0.3.2&inspect=1'),
+    import('./actions.js?v=0.3.2&inspect=2'),
     import('./generation.js'),
 import('./drag.js'),
 import('./management.js'),

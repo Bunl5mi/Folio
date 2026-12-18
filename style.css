@@ -2480,56 +2480,77 @@
 
 
 #folio-preset-root .folio-prompt-name {
-    flex: 1;
+    display: block;
+    flex: 1 1 0%;
     min-width: 0;
+    min-height: 40px;
     padding: 6px 0;
-    color: inherit;
-    font-family: inherit;
-    font-size: var(--folio-prompt-size);
-    font-weight: 400;
-    line-height: 1.55;
-    letter-spacing: .05px;
-    overflow-wrap: anywhere;
-    transition: opacity .15s ease;
-}
-
-#folio-preset-root .folio-prompt-name .folio-inspect {
-    display: inline;
-    width: auto;
-    max-width: 100%;
-    min-width: 0;
-    min-height: 0;
-    padding: 0;
     margin: 0;
     color: inherit;
     background: transparent;
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    font: inherit;
-    letter-spacing: inherit;
-    line-height: inherit;
+    font-family: inherit;
+    font-size: var(--folio-prompt-size);
+    font-weight: 400;
+    line-height: 1.55;
+    letter-spacing: .05px;
     text-align: left;
     text-decoration: none;
-    vertical-align: baseline;
     white-space: normal;
     overflow-wrap: anywhere;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
     transition: opacity .15s ease;
 }
 
-#folio-preset-root .folio-prompt-name .folio-inspect:active {
+#folio-preset-root button.folio-prompt-name.folio-inspect {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    flex: 1 1 0%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 6px 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+#folio-preset-root .folio-inspect .folio-prompt-text {
+    display: inline;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-inspect > .folio-injection-depth,
+#folio-preset-root .folio-inspect > .folio-native-icon {
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-prompt-name.folio-inspect:active {
     opacity: .45;
 }
 
-#folio-preset-root .folio-prompt-name .folio-inspect:focus-visible {
+#folio-preset-root .folio-prompt-name.folio-inspect:focus-visible {
     outline: 1px solid currentColor;
-    outline-offset: 3px;
+    outline-offset: 1px;
 }
 
-#folio-preset-root .folio-dragging .folio-inspect {
+#folio-preset-root .folio-prompt-name.folio-inspect[aria-busy='true'] {
+    opacity: .65;
+}
+
+#folio-preset-root .folio-dragging button.folio-inspect {
     pointer-events: none;
 }
 
