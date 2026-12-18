@@ -1582,6 +1582,7 @@ toggle.addEventListener('click', event => {
         );
 
         refreshGroupSwitch();
+        tools?.rememberGroups();
 
         setWarning('');
 
@@ -1658,6 +1659,7 @@ tools?.updateGroupTokens(group, bar);
 
             applyFold();
             refreshFoldButton();
+            tools?.rememberGroups();
         });
 
         wrapper.append(bar, body);
@@ -1958,6 +1960,7 @@ function sync(ticket, attempt = 0) {
         }
 
         tools?.refreshTokens();
+        tools?.rememberGroups();
 
     } catch (error) {
         if (recoverySnapshot && showProtectedView()) return;
@@ -2235,6 +2238,7 @@ let sortingBusy = false;
         }
 
         render();
+        tools?.rememberGroups();
     });
 
     function destroy() {
@@ -2361,6 +2365,47 @@ tools = modules[7].createTools({
     host,
     toolbar: find('.folio-toolbar'),
     itemsArea,
+
+    getPresetFolds(preset) {
+        const result = [];
+        for (const [key, value] of folds) {
+            try {
+                const pair = JSON.parse(key);
+                if (Array.isArray(pair) && pair[0] === preset) result.push([key, value]);
+            } catch {}
+        }
+        return result;
+    },
+
+    replacePresetFolds(preset, records) {
+        for (const key of [...folds.keys()]) {
+            try {
+                if (JSON.parse(key)[0] === preset) folds.delete(key);
+            } catch {}
+        }
+        for (const [key, value] of records) {
+            const pair = JSON.parse(key);
+            if (Array.isArray(pair) && pair[0] === preset && typeof value === 'boolean') {
+                folds.set(key, value);
+            }
+        }
+    },
+
+    refreshGroupMemory() {
+        if (destroyed || operationBusy || sortingBusy) return;
+        closeNativeInspect(false);
+        drag?.cancel();
+        management?.close();
+        tools?.reset();
+        window.clearTimeout(timer);
+        current = null;
+        lastSignature = '';
+        waitingForPreset();
+        itemsArea.replaceChildren();
+        summary.textContent = '正在重新读取分组';
+        const ticket = ++revision;
+        sync(ticket);
+    },
 
     clearPresetFolds(preset) {
         for (const key of folds.keys()) {

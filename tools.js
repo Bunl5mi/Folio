@@ -4,6 +4,7 @@ import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
 import { createNativeTools } from './native.js';
 import { createPresetTransfer } from './preset-transfer.js';
+import { createGroupMemory } from './group-memory.js';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -202,6 +203,7 @@ const library = createLibrary(options);
 const removal = createRemoval(options);
 const nativeTools = createNativeTools(options);
 const presetTransfer = createPresetTransfer({ ...options, closeMenu });
+const groupMemory = createGroupMemory({ ...options, closeMenu });
 
 
 
@@ -1349,6 +1351,16 @@ function updateGroupTokens(group, bar) {
             { arrow: true }
         );
 
+        const memorySection = sheet.section('分组记忆');
+
+        sheet.item(
+            memorySection,
+            '分组记忆管理',
+            'fa-clock-rotate-left',
+            () => groupMemory.open(sheet),
+            { arrow: true }
+        );
+
         mountNativeSection(sheet);
 
         const advanced = create('details', 'fp-details fp-advanced');
@@ -1413,6 +1425,7 @@ function updateGroupTokens(group, bar) {
 
     function reset() {
         presetTransfer.reset();
+        groupMemory.reset();
         closeMenu();
         nativeTools.restore();
         searchModule.reset();
@@ -1426,6 +1439,7 @@ function dispose() {
     reset();
 
     presetTransfer.dispose();
+    groupMemory.dispose();
     library.dispose();
 searchModule.dispose();
 removal.dispose();
@@ -1449,6 +1463,9 @@ removal.dispose();
         addPromptMenu,
         updateGroupTokens,
         refreshTokens,
+        rememberGroups() {
+            groupMemory.remember();
+        },
         reset,
         dispose
     };

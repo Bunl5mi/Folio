@@ -179,7 +179,7 @@ export function readOriginal(settings, ids) {
     return groups;
 }
 
-export function buildModel(settings, prompts, preset) {
+export function buildModel(settings, prompts, preset, personalOverride = undefined) {
     const ids = prompts.map(item => item.id);
 
     if (
@@ -189,7 +189,9 @@ export function buildModel(settings, prompts, preset) {
         throw new Error('条目标识存在重复或缺失');
     }
 
-    const personal = readPersonal(preset);
+    const personal = personalOverride === undefined
+        ? readPersonal(preset)
+        : personalOverride;
 
     const original = readOriginal(settings, ids);
 

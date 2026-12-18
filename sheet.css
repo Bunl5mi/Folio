@@ -732,6 +732,308 @@
     outline-offset: -2px;
 }
 
+/* 分组记忆管理 */
+
+#folio-preset-root .fo-overlay .fm-history-row,
+#folio-preset-root .fo-overlay .fm-match-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    width: 100%;
+    min-width: 0;
+    min-height: 62px;
+    padding: 12px 8px;
+    gap: 13px;
+    text-align: left;
+    border-bottom: .5px solid var(--fo-line);
+}
+
+#folio-preset-root .fm-history-info,
+#folio-preset-root .fm-match-info {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 5px;
+    min-width: 0;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fm-history-info strong,
+#folio-preset-root .fm-match-info strong {
+    font-size: 14px;
+    font-weight: 550;
+}
+
+#folio-preset-root .fm-history-info small,
+#folio-preset-root .fm-match-info small {
+    font-size: 11px;
+    font-weight: 400;
+    opacity: .5;
+    font-variant-numeric: tabular-nums;
+}
+
+#folio-preset-root .fm-match-info > span {
+    font-size: 12px;
+    opacity: .75;
+}
+
+#folio-preset-root .fm-match-row > .fa-solid,
+#folio-preset-root .fm-history-row > .fa-solid {
+    flex-shrink: 0;
+    font-size: 10px;
+    opacity: .35;
+}
+
+#folio-preset-root .fo-overlay .fm-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 49px;
+    width: 100%;
+    padding: 5px 1px 5px 8px;
+    text-align: left;
+}
+
+#folio-preset-root .fm-toggle-name {
+    flex: 1;
+    min-width: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fm-toggle .folio-switch {
+    pointer-events: none;
+}
+
+#folio-preset-root .fo-overlay .fm-search {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 45px;
+    margin: 6px 0 12px;
+    padding: 10px 13px;
+    color: inherit;
+    background: var(--fo-soft);
+    border: 0;
+    border-radius: 0;
+    outline: none;
+    box-shadow: none;
+    font-family: inherit;
+    font-size: 16px;
+    line-height: 1.5;
+}
+
+#folio-preset-root .fm-search::placeholder {
+    font-size: 13px;
+    color: inherit;
+    opacity: .45;
+}
+
+#folio-preset-root .fo-overlay .fm-search:focus {
+    outline: .5px solid var(--fo-line);
+    outline-offset: -1px;
+}
+
+#folio-preset-root .fm-match-list,
+#folio-preset-root .fm-picker,
+#folio-preset-root .fm-groups {
+    min-width: 0;
+    width: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    overflow-anchor: none;
+}
+
+#folio-preset-root .fm-match-list {
+    max-height: 50dvh;
+}
+
+#folio-preset-root .fm-picker {
+    max-height: 27dvh;
+    margin-bottom: 8px;
+}
+
+#folio-preset-root .fm-groups {
+    max-height: 37dvh;
+    margin-bottom: 9px;
+}
+
+#folio-preset-root .fm-compare {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 6px;
+    padding: 12px 13px;
+    margin-bottom: 12px;
+    background: var(--fo-soft);
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fm-compare > small {
+    font-size: 11px;
+    opacity: .52;
+}
+
+#folio-preset-root .fm-compare > strong {
+    font-size: 14px;
+    font-weight: 550;
+    line-height: 1.5;
+}
+
+#folio-preset-root .fm-content {
+    display: block;
+    max-height: 19dvh;
+    min-height: 30px;
+    padding: 8px 0 3px;
+    margin-top: 2px;
+    border-top: .5px solid var(--fo-line);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    font-size: 12.5px;
+    line-height: 1.8;
+    font-weight: 400;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+    -webkit-user-select: text;
+    opacity: .8;
+}
+
+#folio-preset-root .fo-overlay .fm-pick {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 11px;
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 11px;
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+#folio-preset-root .fm-pick > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fm-pick > small {
+    flex-shrink: 0;
+    max-width: 32%;
+    font-size: 10.5px;
+    opacity: .48;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#folio-preset-root .fo-overlay .fm-pick[aria-pressed='true'] {
+    background: var(--fo-active);
+    box-shadow: inset 2px 0 0 currentColor;
+}
+
+#folio-preset-root .fm-preview-group {
+    width: 100%;
+    margin: 4px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+}
+
+#folio-preset-root .fm-preview-group > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 45px;
+    padding: 10px 12px;
+    background: var(--fo-soft);
+    font-size: 13px;
+    font-weight: 550;
+    line-height: 1.6;
+    list-style: none;
+}
+
+#folio-preset-root .fm-preview-group > summary::-webkit-details-marker {
+    display: none;
+}
+
+#folio-preset-root .fm-preview-group > summary::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    border-bottom: 1.5px solid currentColor;
+    border-right: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+    opacity: .5;
+}
+
+#folio-preset-root .fm-preview-group[open] > summary::before {
+    transform: rotate(45deg);
+}
+
+#folio-preset-root .fm-preview-group > summary > span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+#folio-preset-root .fm-preview-group > summary > small {
+    flex-shrink: 0;
+    font-size: 10.5px;
+    font-weight: 400;
+    opacity: .5;
+    white-space: nowrap;
+}
+
+#folio-preset-root .fm-preview-member {
+    padding: 10px 12px 10px 28px;
+    font-size: 12.5px;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+    opacity: .75;
+}
+
+#folio-preset-root .fo-overlay .fm-footer {
+    margin-top: 10px;
+    padding-top: 14px;
+    border-top: .5px solid var(--fo-line);
+}
+
+#folio-preset-root .fo-overlay .fm-footer button {
+    min-height: 45px;
+}
+
+#folio-preset-root .fo-overlay .fm-footer .fo-confirm {
+    min-width: 115px;
+}
+
+@media (max-width: 390px) {
+    #folio-preset-root .fm-toggle-name {
+        font-size: 13px;
+    }
+
+    #folio-preset-root .fm-compare {
+        padding: 11px;
+    }
+
+    #folio-preset-root .fm-history-info strong,
+    #folio-preset-root .fm-match-info strong {
+        font-size: 13.5px;
+    }
+}
+
 /* 动画 */
 
 @keyframes fo-overlay-show {
