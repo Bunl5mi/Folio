@@ -5,6 +5,7 @@ const PERSONAL = 'ruru_folio_personal_v2';
 const SWITCHES = 'ruru_folio_group_switches_v1';
 const AUTO = 'ruru_folio_memory_auto_v1';
 const UNDO = 'ruru_folio_memory_undo_v1:';
+const REPAIR = 'ruru_folio_assignment_repair_v1:';
 
 function node(tag, cls, text) {
     const el = document.createElement(tag);
@@ -259,11 +260,13 @@ export function createGroupMemory(options) {
         }));
         const memory = { schema: 1, preset, time: Date.now(), token: uid(), groups, prompts };
         const undoKey = UNDO + encodeURIComponent(preset);
+        const repairKey = REPAIR + encodeURIComponent(preset);
         return {
             model, pm, settings, character, preset, ids, prompts, groups,
             memory, key, exists, record, personal, switches, states,
             folds: getPresetFolds(preset), undoKey,
             undoRaw: localStorage.getItem(undoKey),
+            repairKey, repairRaw: localStorage.getItem(repairKey),
             signature: JSON.stringify([preset, prompts, groups, order.map(item => item.enabled !== false)])
         };
     }
@@ -276,6 +279,7 @@ export function createGroupMemory(options) {
         assert(valid(session), '当前预设已经变化，请重新打开');
         const fresh = capture();
         assert(fresh.signature === session.signature && fresh.personal.raw === session.personal.raw && fresh.switches.raw === session.switches.raw && fresh.undoRaw === session.undoRaw && equal(fresh.folds, session.folds), '预设或分组记录已变化，请重新打开面板');
+        assert(fresh.repairRaw === session.repairRaw, '条目找回记录已变化，请重新打开面板');
         return fresh;
     }
 
@@ -422,9 +426,14 @@ export function createGroupMemory(options) {
         return now.exists === backup.after.exists && equal(now.record, backup.after.record) && equal(now.states, backup.after.states);
     }
 
-    function commit(session, state, label, undo = false) {
+    function commit(session, state, label, undo = false, repair = false) {
         assert(!writing && !disposed, '请等待当前操作结束');
         const latest = verify(session);
+        checkPresetIdentity(latest);
+        if (repair) {
+            latest.undoKey = latest.repairKey;
+            latest.undoRaw = latest.repairRaw;
+        }
         validateRecord(state.record);
         assert(state.folds.every(item => belongs(item[0], latest.preset) && typeof item[1] === 'boolean'), '折叠记录异常');
         assert(Object.entries(state.states).every(([key, value]) => belongs(key, latest.preset) && typeof value === 'boolean'), '分组开关异常');
@@ -496,6 +505,480 @@ export function createGroupMemory(options) {
                 notify('记录已保存，请刷新酒馆核对分组');
             }
         }
+    }
+
+    function checkPresetIdentity(session) {
+        const select = document.querySelector('#settings_preset_openai');
+        const selected = select?.selectedOptions?.[0];
+        assert(select && selected, '当前无法确认选中的酒馆预设，已停止写入');
+        const name = String(selected.textContent || '').trim();
+        assert(name && name === session.preset && getPreset() === name, '预设名称正在切换，已停止写入');
+        const duplicates = [...select.options].filter(option => String(option.textContent || '').trim() === name);
+        assert(duplicates.length === 1, '检测到多个同名预设，无法安全区分个人记录');
+        const nativeName = session.settings?.preset_settings_openai;
+        if (typeof nativeName === 'string' && nativeName.trim() && !/^\d+$/.test(nativeName.trim())) {
+            assert(nativeName.trim() === name, '酒馆选中名称与实际设置名称不一致，请重新切换预设后再操作');
+        }
+    }
+
+    function repairBackup(session) {
+        return undoData({ ...session, undoRaw: session.repairRaw });
+    }
+
+    function makeTrace(session) {
+        const original = readOriginal(session.settings, session.ids);
+        const originalOwners = new Map();
+        const originalNames = new Map();
+        const activeGroups = new Map(session.groups.map(group => [group.id, group]));
+        const effective = owners(session.model);
+        const currentAssignments = session.record.assignments || {};
+        const rows = new Map();
+        let invalid = 0;
+        let undoCount = 0;
+        let historyCount = 0;
+        let personalCount = 0;
+
+        for (const group of original) {
+            originalNames.set(group.id, group.name);
+            for (const id of group.ids) originalOwners.set(id, group);
+        }
+
+        for (const prompt of session.prompts) {
+            if (effective.has(prompt.id)) continue;
+            const key = 'p:' + prompt.id;
+            const explicit = own(currentAssignments, key);
+            const target = explicit ? currentAssignments[key] : undefined;
+            const originalGroup = originalOwners.get(prompt.id) || null;
+            let reason = '当前没有个人归属记录';
+            if (explicit && target === null) reason = '当前记录明确指定为独立条目';
+            else if (explicit && target && !activeGroups.has(target)) reason = '个人归属指向未显示或已失效的分组';
+            else if (originalGroup && (session.record.removed || []).includes(originalGroup.id)) reason = '作者原始分组已被本地解散';
+            else if (!originalGroup && !explicit) reason = '没有个人归属，作者原始分组也未收录';
+            rows.set(prompt.id, {
+                prompt, explicit, target, originalGroup, reason,
+                broken: Boolean(explicit && target && !activeGroups.has(target)),
+                references: [], seen: new Set()
+            });
+        }
+
+        function add(id, info) {
+            const row = rows.get(id);
+            if (!row || !info.groupId) return;
+            const key = JSON.stringify([info.source, info.kind, info.groupId]);
+            if (row.seen.has(key)) return;
+            row.seen.add(key);
+            row.references.push(info);
+        }
+
+        function scanRecord(record, preset, kind) {
+            if (!object(record)) return;
+            const names = new Map();
+            if (Array.isArray(record.custom)) {
+                for (const group of record.custom) {
+                    if (typeof group?.id === 'string' && typeof group.name === 'string') names.set(group.id, group.name);
+                }
+            }
+            if (object(record.names)) {
+                for (const [key, name] of Object.entries(record.names)) {
+                    if (key.startsWith('g:') && typeof name === 'string' && name.trim()) names.set(key.slice(2), name);
+                }
+            }
+            if (!object(record.assignments)) return;
+            for (const [key, groupId] of Object.entries(record.assignments)) {
+                if (!key.startsWith('p:') || typeof groupId !== 'string' || !groupId) continue;
+                const id = key.slice(2);
+                if (!rows.has(id)) continue;
+                const local = preset === session.preset;
+                const name = names.get(groupId) || (local ? originalNames.get(groupId) : null) || '';
+                add(id, {
+                    groupId, name, source: preset, kind,
+                    detail: local ? '当前预设的归属记录' : '其他预设存在相同条目标识，需核对'
+                });
+            }
+        }
+
+        for (const row of rows.values()) {
+            if (row.originalGroup) {
+                add(row.prompt.id, {
+                    groupId: row.originalGroup.id,
+                    name: row.originalGroup.name,
+                    source: session.preset,
+                    kind: '预设自带分组',
+                    detail: '当前预设文件提供的原始归属'
+                });
+            }
+        }
+
+        for (const [key, record] of Object.entries(session.personal.data)) {
+            if (!key.startsWith('preset:')) continue;
+            try {
+                const preset = decodeURIComponent(key.slice(7));
+                personalCount++;
+                scanRecord(record, preset, preset === session.preset ? '当前个人记录' : '其他预设个人记录');
+            } catch { invalid++; }
+        }
+
+        const keys = [];
+        for (let index = 0; index < localStorage.length; index++) {
+            const key = localStorage.key(index);
+            if (key && (key.startsWith(UNDO) || key.startsWith(REPAIR))) keys.push(key);
+        }
+
+        for (const key of keys) {
+            try {
+                const value = JSON.parse(localStorage.getItem(key));
+                const prefix = key.startsWith(UNDO) ? UNDO : REPAIR;
+                if (!object(value) || value.schema !== 1 || typeof value.preset !== 'string' || key !== prefix + encodeURIComponent(value.preset)) {
+                    invalid++;
+                    continue;
+                }
+                undoCount++;
+                const label = prefix === REPAIR ? '条目找回' : String(value.label || '分组操作');
+                scanRecord(value.before?.record, value.preset, label + '前快照');
+                scanRecord(value.after?.record, value.preset, label + '后快照');
+            } catch { invalid++; }
+        }
+
+        try {
+            const previous = JSON.parse(localStorage.getItem('ruru_folio_last_restore_backup') || 'null');
+            if (object(previous) && typeof previous.preset === 'string') scanRecord(previous.record, previous.preset, '旧版个人分组备份');
+        } catch { invalid++; }
+
+        function scanMemory(memory) {
+            validateMemory(memory);
+            historyCount++;
+            const old = new Map(memory.prompts.map(item => [item.id, item]));
+            for (const group of memory.groups) {
+                for (const id of group.members) {
+                    const row = rows.get(id);
+                    if (!row) continue;
+                    const previous = old.get(id);
+                    if (!previous) continue;
+                    const sameName = row.prompt.name === previous.name;
+                    const sameText = normalize(row.prompt.content) === normalize(previous.content);
+                    const detail = sameName && sameText ? '条目标识、名称和正文一致' : sameText ? '条目标识和正文一致，名称不同' : sameName ? '条目标识和名称一致，正文不同' : '仅条目标识一致，请谨慎核对';
+                    add(id, {
+                        groupId: group.id, name: group.name,
+                        source: memory.preset, kind: '历史记忆', detail
+                    });
+                }
+            }
+        }
+
+        return {
+            rows, original, activeGroups, scanMemory,
+            get personalCount() { return personalCount; },
+            get undoCount() { return undoCount; },
+            get historyCount() { return historyCount; },
+            get invalid() { return invalid; },
+            failed() { invalid++; }
+        };
+    }
+
+    function repairPlan(session, selected) {
+        const record = clone(session.record);
+        const assignments = { ...(record.assignments || {}) };
+        const before = owners(session.model);
+        const targets = new Map(session.groups.map(group => [group.id, group]));
+        const prompts = new Map(session.prompts.map(item => [item.id, item]));
+        const native = new Map(session.model.items.flatMap(item => item.type === 'group' ? item.group.children : [item.prompt]).map(item => [item.id, item]));
+        const changes = [];
+        let generationChanges = 0;
+        let explicit = 0;
+
+        for (const [id, groupId] of selected) {
+            const prompt = prompts.get(id);
+            const group = targets.get(groupId);
+            assert(prompt && group && !before.has(id), '目标条目或分组已经发生变化');
+            const key = 'p:' + id;
+            if (own(assignments, key) && assignments[key] === null) explicit++;
+            assignments[key] = groupId;
+            changes.push({ id, name: prompt.name, groupId, groupName: group.name, enabled: group.enabled });
+            if (native.get(id)?.enabled && !group.enabled) generationChanges++;
+        }
+        assert(changes.length, '请先选择需要找回的条目及目标分组');
+        record.assignments = assignments;
+        validateRecord(record);
+        const model = buildModel(session.settings, session.prompts, session.preset, record);
+        const after = owners(model);
+        assert(model.promptCount === session.ids.length, '条目总数校验失败');
+        for (const id of session.ids) {
+            const expected = selected.has(id) ? selected.get(id) : before.get(id) || null;
+            assert((after.get(id) || null) === expected, '其他条目的归属可能受到影响，已取消操作');
+        }
+        return {
+            changes, generationChanges, explicit,
+            independent: model.independentCount,
+            state: { exists: true, record, states: clone(session.states), folds: clone(session.folds) }
+        };
+    }
+
+    async function tracePage(sheet, session) {
+        verify(session);
+        const ticket = ++revision;
+        const trace = makeTrace(session);
+        const selected = new Map();
+        const traceRows = [...trace.rows.values()];
+        let keyword = '';
+        let filter = 'all';
+        let top = 0;
+        let historyError = '';
+        let identityError = '';
+        try { checkPresetIdentity(session); }
+        catch (error) { identityError = error.message; }
+
+        sheet.clear();
+        sheet.setTitle('分组归属排查与找回', session.preset);
+        const loading = note(sheet, '正在只读检查本地归属记录、撤销快照和历史记忆……');
+        try {
+            const memories = await listMemories();
+            let index = 0;
+            for (const item of memories) {
+                if (!active(sheet, ticket) || !loading.isConnected) return;
+                loading.textContent = `正在检查历史记忆 ${++index}/${memories.length}`;
+                try {
+                    const memory = await getMemory(item.preset);
+                    if (!active(sheet, ticket) || !loading.isConnected) return;
+                    if (memory) trace.scanMemory(memory);
+                } catch { trace.failed(); }
+            }
+        } catch (error) {
+            historyError = '历史记忆读取失败：' + error.message;
+        }
+        if (!active(sheet, ticket) || !loading.isConnected) return;
+        verify(session);
+
+        function targetLabel(group) {
+            const duplicate = session.groups.filter(item => item.name === group.name).length > 1;
+            const index = session.groups.indexOf(group) + 1;
+            return group.name + (duplicate ? ' · 第' + index + '组' : '') + (group.enabled ? '' : ' · 已关闭');
+        }
+
+        function preview() {
+            verify(session);
+            checkPresetIdentity(session);
+            const result = repairPlan(session, selected);
+            sheet.clear();
+            sheet.setTitle('确认找回条目归属', session.preset);
+            stats(sheet, [
+                ['将重新归组', result.changes.length],
+                ['归组后独立条目', result.independent],
+                ['覆盖明确独立记录', result.explicit],
+                ['可能停止参与生成', result.generationChanges]
+            ]);
+            const block = node('div', 'fm-match-list');
+            for (const change of result.changes) {
+                const row = node('div', 'fp-list-row');
+                row.append(node('span', '', change.name), node('small', '', '→ ' + targetLabel(trace.activeGroups.get(change.groupId))));
+                block.appendChild(row);
+            }
+            sheet.body.appendChild(block);
+            note(sheet, '只调整以上独立条目的本地归属，不修改正文、原生排列、原生条目开关或其他预设。');
+            if (result.generationChanges) note(sheet, '目标分组中存在关闭的分组，部分已开启条目会受到分组过滤。');
+            if (result.explicit) note(sheet, '部分条目原本被明确设置为独立，请确认这些条目确实需要重新归组。');
+            note(sheet, '将单独保存一次找回撤销记录，不覆盖原来的分组恢复或继承快照。再次找回会替换上一次找回撤销记录。');
+            footer(sheet, '返回修改', display, '确认找回', () => {
+                if (!active(sheet, ticket)) return;
+                const current = verify(session);
+                checkPresetIdentity(current);
+                const checked = repairPlan(current, selected);
+                assert(equal(checked.state, result.state), '找回计划已变化，请重新核对');
+                if (!window.confirm(`确认将 ${result.changes.length} 条独立条目归入所选分组？\n\n只修改「${session.preset}」的个人分组归属。`)) return;
+                commit(session, result.state, '找回条目归属', false, true);
+            });
+        }
+
+        function display() {
+            if (!active(sheet, ticket)) return;
+            verify(session);
+            sheet.clear();
+            sheet.setTitle('分组归属排查与找回', session.preset);
+            const withHistory = traceRows.filter(row => row.references.length);
+            const broken = traceRows.filter(row => row.broken);
+            const explicit = traceRows.filter(row => row.explicit && row.target === null);
+            const noHistory = traceRows.filter(row => !row.references.length);
+            stats(sheet, [
+                ['当前排列条目', session.ids.length],
+                ['当前显示分组', session.groups.length],
+                ['当前独立条目', traceRows.length],
+                ['存在归属线索', withHistory.length],
+                ['指向失效分组', broken.length],
+                ['明确记录为独立', explicit.length],
+                ['没有归属线索', noHistory.length]
+            ]);
+            const info = node('details', 'fp-details');
+            info.appendChild(node('summary', '', '查看储存排查详情'));
+            const selectedOption = document.querySelector('#settings_preset_openai')?.selectedOptions?.[0];
+            const names = [
+                '当前识别名称：' + session.preset,
+                '酒馆下拉框：' + String(selectedOption?.textContent || '未读取').trim(),
+                '酒馆设置名称：' + String(session.settings?.preset_settings_openai ?? '未提供'),
+                '当前个人记录：' + (session.exists ? '存在' : '不存在'),
+                '当前个人归属记录：' + Object.keys(session.record.assignments || {}).length,
+                '当前个人新建分组：' + (session.record.custom?.length || 0),
+                '预设自带分组：' + trace.original.length,
+                '已检查个人预设：' + trace.personalCount,
+                '已检查撤销快照：' + trace.undoCount,
+                '已检查历史记忆：' + trace.historyCount,
+                '异常或无法读取：' + trace.invalid
+            ];
+            for (const text of names) info.appendChild(node('div', 'fp-note', text));
+            sheet.body.appendChild(info);
+            if (historyError) note(sheet, historyError);
+            if (identityError) note(sheet, '只读保护：' + identityError);
+            if (trace.invalid) note(sheet, '部分历史记录无法读取，当前排查结果可能不完整。');
+            note(sheet, '这里只读列出独立条目及相同标识的历史归属。相同标识不代表一定是同一用途，请核对后自行选择目标分组。不会自动移动任何条目。');
+
+            const backup = repairBackup(session);
+            if (backup) {
+                const undoSection = sheet.section();
+                const allowed = canUndo(session, backup) && !identityError;
+                sheet.item(undoSection, '撤销最近一次条目找回', 'fa-clock-rotate-left', safe(() => {
+                    const current = verify(session);
+                    checkPresetIdentity(current);
+                    assert(canUndo(current, backup), '找回后分组已变化，不能直接撤销');
+                    if (!window.confirm('撤销最近一次条目找回？\n\n将恢复当时的分组归属与折叠记录，不影响原始分组恢复快照。')) return;
+                    commit(session, backup.before, '撤销条目找回', true, true);
+                }), { disabled: !allowed });
+                if (!allowed) note(sheet, '个人分组记录或当前预设已经变化，暂时不能安全撤销找回。');
+            }
+
+            if (!traceRows.length) {
+                note(sheet, '当前没有独立条目。');
+                sheet.item(sheet.section(), '返回记忆管理', 'fa-arrow-left', safe(() => open(sheet)));
+                return;
+            }
+
+            const search = node('input', 'fm-search');
+            search.type = 'search';
+            search.placeholder = '搜索名称、标识、历史分组或预设';
+            search.value = keyword;
+            search.setAttribute('aria-label', '搜索独立条目和归属线索');
+            const scope = node('select', 'fm-search');
+            scope.setAttribute('aria-label', '筛选归属状态');
+            scope.style.fontSize = '16px';
+            for (const [value, label] of [['all', '全部独立条目'], ['history', '存在历史归属线索'], ['broken', '指向失效分组'], ['explicit', '明确记录为独立'], ['none', '没有历史线索'], ['chosen', '已选择找回']]) {
+                const option = node('option', '', label);
+                option.value = value;
+                scope.appendChild(option);
+            }
+            scope.value = filter;
+            const amount = node('div', 'fp-note');
+            amount.setAttribute('aria-live', 'polite');
+            const list = node('div', 'fm-match-list');
+            sheet.body.append(search, scope, amount, list);
+            if (!session.groups.length) note(sheet, '当前没有可用分组。请先核对历史分组名称，再通过新建个人分组整理成员。');
+            const confirm = footer(sheet, '返回', () => open(sheet), '预览找回', preview);
+            const clear = sheet.item(sheet.section(), '清空本次选择', 'fa-xmark', () => {
+                selected.clear();
+                render();
+            });
+
+            function refreshAmount(count) {
+                amount.textContent = `当前显示 ${count} 条 · 已选择 ${selected.size} 条`;
+                confirm.textContent = selected.size ? `预览找回 ${selected.size} 条` : '预览找回';
+                confirm.disabled = Boolean(identityError) || !selected.size;
+                clear.disabled = !selected.size;
+            }
+
+            function render() {
+                const word = keyword.trim().toLowerCase();
+                const visible = traceRows.filter(row => {
+                    if (filter === 'history' && !row.references.length) return false;
+                    if (filter === 'broken' && !row.broken) return false;
+                    if (filter === 'explicit' && !(row.explicit && row.target === null)) return false;
+                    if (filter === 'none' && row.references.length) return false;
+                    if (filter === 'chosen' && !selected.has(row.prompt.id)) return false;
+                    const text = [row.prompt.name, row.prompt.id, ...row.references.flatMap(ref => [ref.name, ref.source, ref.groupId, ref.kind])].join(' ').toLowerCase();
+                    return !word || text.includes(word);
+                });
+                list.replaceChildren();
+                const fragment = document.createDocumentFragment();
+                for (const row of visible) {
+                    const details = node('details', 'fm-preview-group');
+                    const title = node('summary');
+                    const label = node('span', '', row.prompt.name);
+                    const status = node('small');
+                    function updateStatus() {
+                        status.textContent = selected.has(row.prompt.id) ? '已选择' : row.references.length ? `${row.references.length} 条线索` : '无记录';
+                    }
+                    updateStatus();
+                    title.append(label, status);
+                    details.appendChild(title);
+                    let mounted = false;
+                    details.addEventListener('toggle', () => {
+                        if (!details.open || mounted) return;
+                        mounted = true;
+                        details.appendChild(node('div', 'fp-note', row.reason));
+                        const identifier = node('div', 'fp-note', '条目标识：' + row.prompt.id);
+                        identifier.style.userSelect = 'text';
+                        identifier.style.webkitUserSelect = 'text';
+                        details.appendChild(identifier);
+                        if (row.target) details.appendChild(node('div', 'fp-note', '现存归属标识：' + row.target));
+                        for (const ref of row.references) {
+                            const box = node('div', 'fm-compare');
+                            const sameId = trace.activeGroups.get(ref.groupId);
+                            box.append(node('small', '', ref.source + ' · ' + ref.kind));
+                            box.append(node('strong', '', ref.name || '历史分组名称未保存'));
+                            box.append(node('small', '', ref.detail));
+                            box.append(node('small', '', '分组标识：' + ref.groupId));
+                            if (sameId) box.append(node('small', '', '当前同标识分组：' + sameId.name + '（请核对）'));
+                            else box.append(node('small', '', '当前没有同标识的可见分组'));
+                            details.appendChild(box);
+                        }
+                        if (!row.references.length) details.appendChild(node('div', 'fp-note', '没有找到相同条目标识对应的历史归属，不能自动推断原分组。'));
+                        if (!session.groups.length || identityError) return;
+                        const picker = node('select', 'fm-search');
+                        picker.style.fontSize = '16px';
+                        picker.setAttribute('aria-label', '选择找回分组：' + row.prompt.name);
+                        const empty = node('option', '', '保持独立，不做修改');
+                        empty.value = '';
+                        picker.appendChild(empty);
+                        const exactIds = new Set(row.references.map(ref => ref.groupId));
+                        const exactNames = new Set(row.references.map(ref => ref.name).filter(Boolean));
+                        const ordered = session.groups.slice().sort((a, b) => {
+                            const score = item => exactIds.has(item.id) ? 2 : exactNames.has(item.name) ? 1 : 0;
+                            return score(b) - score(a);
+                        });
+                        for (const group of ordered) {
+                            const hint = exactIds.has(group.id) ? '〔同标识〕' : exactNames.has(group.name) ? '〔同名〕' : '';
+                            const option = node('option', '', hint + targetLabel(group));
+                            option.value = group.id;
+                            picker.appendChild(option);
+                        }
+                        picker.value = selected.get(row.prompt.id) || '';
+                        picker.addEventListener('change', () => {
+                            if (picker.value) selected.set(row.prompt.id, picker.value);
+                            else selected.delete(row.prompt.id);
+                            updateStatus();
+                            refreshAmount(visible.length);
+                        });
+                        details.appendChild(node('div', 'fp-note', '选择目标分组（不会立即保存）'));
+                        details.appendChild(picker);
+                    });
+                    fragment.appendChild(details);
+                }
+                if (!visible.length) fragment.appendChild(node('div', 'fp-note', '没有符合条件的独立条目'));
+                list.appendChild(fragment);
+                refreshAmount(visible.length);
+                list.scrollTop = top;
+            }
+
+            search.addEventListener('input', () => {
+                keyword = search.value;
+                top = 0;
+                render();
+            });
+            scope.addEventListener('change', () => {
+                filter = scope.value;
+                top = 0;
+                render();
+            });
+            list.addEventListener('scroll', () => { top = list.scrollTop; }, { passive: true });
+            render();
+        }
+
+        display();
     }
 
     function recoveryPage(sheet, session) {
@@ -866,6 +1349,8 @@ export function createGroupMemory(options) {
             });
             note(sheet, '每个预设名称保留一份最新记忆，包含提示词正文。仅在当前浏览器储存，不调用 AI。自动更新默认关闭，开启后只自动记录有分组的预设。');
             if (pausedPreset === session.preset && autoEnabled()) note(sheet, '当前预设暂缓自动更新，避免覆盖恢复前的历史记忆。手动保存或切换预设后恢复。');
+            const traceSection = sheet.section('分组归属');
+            sheet.item(traceSection, '分组归属排查与找回', 'fa-magnifying-glass', safe(() => tracePage(sheet, session)), { arrow: true });
             const history = sheet.section('历史记忆');
             const loading = node('div', 'fp-note', '正在读取记忆库……');
             history.appendChild(loading);
