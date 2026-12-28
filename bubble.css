@@ -1,12 +1,13 @@
 #folio-preset-root .folio-brand-row {
-    --fb-fill: color-mix(in srgb, currentColor 7%, transparent);
+    --fb-cloud-opacity: .095;
+    --fb-dot-opacity: .36;
     display: flex;
     align-items: center;
     justify-content: flex-start;
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    gap: 10px;
+    gap: 13px;
     flex: 0 0 auto;
     overflow: visible;
 }
@@ -17,7 +18,7 @@
     justify-content: flex-start;
     flex: 0 1 auto;
     width: auto;
-    max-width: 150px;
+    max-width: 155px;
     min-width: 0;
     height: 36px;
     min-height: 36px;
@@ -48,32 +49,66 @@
     flex: 0 1 auto;
     min-width: 0;
     max-width: 100%;
-    min-height: 24px;
-    padding: 4px 10px;
+    min-height: 26px;
+    padding: 4px 12px;
     margin: 0;
-    background: var(--fb-fill);
+    background: transparent;
     border: 0;
-    border-radius: 9px;
+    border-radius: 999px;
     box-shadow: none;
-    transform-origin: left center;
+    isolation: isolate;
+    transform-origin: left bottom;
     pointer-events: none;
+    transition: padding .22s ease;
 }
 
-#folio-preset-root .fb-shape::before {
+#folio-preset-root .fb-shape .fb-cloud {
+    position: absolute;
+    inset: 0;
+    display: block;
+    color: inherit;
+    background: currentColor;
+    border: 0;
+    border-radius: 999px;
+    box-shadow: none;
+    opacity: var(--fb-cloud-opacity);
+    pointer-events: none;
+    z-index: 0;
+}
+
+#folio-preset-root .fb-cloud::before {
     content: '';
     position: absolute;
     display: block;
-    left: -5px;
-    top: 50%;
-    width: 5.5px;
-    height: 8px;
-    background: var(--fb-fill);
-    clip-path: polygon(100% 0, 100% 100%, 0 62%);
-    transform: translateY(-45%);
+    width: 9px;
+    height: 9px;
+    left: -1.5px;
+    bottom: .6px;
+    background: currentColor;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+#folio-preset-root .fb-cloud::after {
+    content: '';
+    position: absolute;
+    display: block;
+    width: 4.5px;
+    height: 4.5px;
+    left: -6px;
+    bottom: -2.5px;
+    background: currentColor;
+    border: 0;
+    border-radius: 50%;
+    box-shadow: none;
     pointer-events: none;
 }
 
 #folio-preset-root .fb-text {
+    position: relative;
+    z-index: 1;
     display: block;
     min-width: 0;
     max-width: 100%;
@@ -82,10 +117,65 @@
     text-overflow: ellipsis;
     text-align: center;
     font-family: inherit;
-    font-weight: inherit;
-    line-height: inherit;
-    opacity: .72;
+    font-weight: 450;
+    line-height: 1.45;
+    letter-spacing: .1px;
+    opacity: .76;
     pointer-events: none;
+}
+
+#folio-preset-root .fb-talk .fb-shape.fb-thinking {
+    min-width: min(43px, 100%);
+    padding: 4px 11px;
+}
+
+#folio-preset-root .fb-dots {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 1 auto;
+    gap: 3px;
+    min-width: 0;
+    min-height: 16px;
+    max-width: 100%;
+    pointer-events: none;
+}
+
+#folio-preset-root .fb-dot {
+    display: block;
+    flex: 0 1 5.5px;
+    width: 5.5px;
+    min-width: 3px;
+    height: 5.5px;
+    padding: 0;
+    margin: 0;
+    background: currentColor;
+    border: 0;
+    border-radius: 50%;
+    opacity: .17;
+    box-shadow: none;
+    animation: folio-bubble-thinking .84s ease-in-out infinite;
+}
+
+#folio-preset-root .fb-dot:nth-child(2) {
+    animation-delay: .14s;
+}
+
+#folio-preset-root .fb-dot:nth-child(3) {
+    animation-delay: .28s;
+}
+
+@keyframes folio-bubble-thinking {
+    0%, 65%, 100% {
+        opacity: .15;
+        transform: scale(.96);
+    }
+    32% {
+        opacity: .42;
+        transform: scale(1.03);
+    }
 }
 
 #folio-preset-root .folio-toolbar .folio-brand-row .fb-talk:active {
@@ -197,7 +287,7 @@
 
 @media (max-width: 390px) {
     #folio-preset-root .folio-brand-row {
-        gap: 8px;
+        gap: 11px;
     }
 
     #folio-preset-root .folio-toolbar .folio-brand-row .fb-talk {
@@ -207,15 +297,34 @@
     }
 
     #folio-preset-root .fb-talk .fb-shape {
-        min-height: 23px;
-        padding: 3px 8px;
-        border-radius: 8px;
+        min-height: 25px;
+        padding: 3px 10px;
+        border-radius: 999px;
+    }
+
+    #folio-preset-root .fb-talk .fb-shape.fb-thinking {
+        min-width: min(41px, 100%);
+        padding: 3px 10px;
+    }
+
+    #folio-preset-root .fb-cloud::before {
+        width: 8.5px;
+        height: 8.5px;
+        left: -1.5px;
+        bottom: .5px;
+    }
+
+    #folio-preset-root .fb-cloud::after {
+        width: 4px;
+        height: 4px;
+        left: -6px;
+        bottom: -2px;
     }
 }
 
 @media (max-width: 350px) {
     #folio-preset-root .folio-brand-row {
-        gap: 7px;
+        gap: 10px;
     }
 
     #folio-preset-root .folio-toolbar .folio-brand-row .fb-talk {
@@ -223,7 +332,8 @@
     }
 
     #folio-preset-root .fb-talk .fb-shape {
-        padding: 3px 6px;
+        min-height: 24px;
+        padding: 3px 8px;
     }
 }
 
@@ -236,7 +346,13 @@
 @media (prefers-reduced-motion: reduce) {
     #folio-preset-root .fb-track,
     #folio-preset-root .fb-thumb,
-    #folio-preset-root .fb-talk {
+    #folio-preset-root .fb-talk,
+    #folio-preset-root .fb-shape {
         transition: none;
+    }
+
+    #folio-preset-root .fb-dot {
+        animation: none;
+        opacity: .25;
     }
 }

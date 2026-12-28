@@ -75,18 +75,30 @@ export function createBubble({ host, row, button, notify }) {
     let special = false;
     let pendingReply = '';
     let animation = null;
+    let thinkingTimer = 0;
+    let thinking = false;
     let ready = false;
 
     const style = node('link');
     style.rel = 'stylesheet';
-    style.href = new URL('./bubble.css?layout=toast-1', import.meta.url).href;
+    style.href = new URL('./bubble.css?layout=round-thought-2', import.meta.url).href;
 
     const bubble = node('button', 'fb-talk');
     bubble.type = 'button';
     bubble.hidden = true;
     const shape = node('span', 'fb-shape');
+    const cloud = node('span', 'fb-cloud');
+    cloud.setAttribute('aria-hidden', 'true');
     const text = node('span', 'fb-text');
-    shape.appendChild(text);
+    const dots = node('span', 'fb-dots');
+    dots.setAttribute('aria-hidden', 'true');
+    dots.append(
+        node('span', 'fb-dot'),
+        node('span', 'fb-dot'),
+        node('span', 'fb-dot')
+    );
+    dots.hidden = true;
+    shape.append(cloud, text, dots);
     bubble.appendChild(shape);
     row.appendChild(bubble);
 
@@ -101,9 +113,23 @@ export function createBubble({ host, row, button, notify }) {
         }
     }
 
+    function cancelThinking() {
+        window.clearTimeout(thinkingTimer);
+        thinkingTimer = 0;
+        thinking = false;
+        dots.hidden = true;
+        text.hidden = false;
+        shape.classList.remove('fb-thinking');
+        if (last) {
+            bubble.title = last + ' · 点我换一句';
+            bubble.setAttribute('aria-label', '兔兔说：' + last + '。点击换一句');
+        }
+    }
+
     function stop() {
         window.clearTimeout(timer);
         timer = 0;
+        cancelThinking();
     }
 
     function active() {
@@ -133,6 +159,7 @@ export function createBubble({ host, row, button, notify }) {
 
     function paint(line) {
         if (!line || disposed) return;
+        cancelThinking();
         const changed = last !== line;
         if (changed && last) {
             previous.push(last);
@@ -142,13 +169,40 @@ export function createBubble({ host, row, button, notify }) {
         text.textContent = line;
         bubble.title = line + ' · 点我换一句';
         bubble.setAttribute('aria-label', '兔兔说：' + line + '。点击换一句');
-        if (changed && active() && typeof shape.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (changed && active() && typeof text.animate === 'function' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
             animation?.cancel();
-            animation = shape.animate([
-                { opacity: .12, transform: 'translateY(2px) scale(.96)' },
-                { opacity: 1, transform: 'translateY(0) scale(1)' }
-            ], { duration: 260, easing: 'cubic-bezier(.22,1,.36,1)' });
+            animation = text.animate([
+                { opacity: 0, transform: 'translateY(2px) scale(.94)' },
+                { opacity: .76, transform: 'translateY(0) scale(1)' }
+            ], { duration: 280, easing: 'cubic-bezier(.22,1,.36,1)' });
         }
+    }
+
+    function think(line, delay = 850) {
+        if (disposed || !settings.enabled || !line) return;
+        stop();
+        animation?.cancel();
+        if (!active() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            paint(line);
+            schedule();
+            return;
+        }
+        thinking = true;
+        text.hidden = true;
+        dots.hidden = false;
+        shape.classList.add('fb-thinking');
+        bubble.title = '兔兔正在想事情…';
+        bubble.setAttribute('aria-label', '兔兔正在想事情，点击换一句');
+        thinkingTimer = window.setTimeout(() => {
+            thinkingTimer = 0;
+            if (disposed || !thinking) return;
+            if (!active()) {
+                cancelThinking();
+                return;
+            }
+            paint(line);
+            schedule();
+        }, delay);
     }
 
     function schedule() {
@@ -168,8 +222,7 @@ export function createBubble({ host, row, button, notify }) {
         timer = window.setTimeout(() => {
             timer = 0;
             if (!active()) return;
-            paint(randomLine());
-            schedule();
+            think(randomLine(), 900);
         }, 15000 + Math.floor(Math.random() * 15001));
     }
 
@@ -194,7 +247,10 @@ export function createBubble({ host, row, button, notify }) {
             paint(value);
         } else if (force || !last) {
             special = false;
-            paint(randomLine());
+            think(randomLine(), 800);
+            return;
+        } else if (thinking) {
+            return;
         }
         schedule();
     }
@@ -205,8 +261,13 @@ export function createBubble({ host, row, button, notify }) {
         if (disposed || !settings.enabled) return;
         pendingReply = '';
         special = false;
-        paint(randomLine());
-        schedule();
+        if (thinking) {
+            cancelThinking();
+            paint(randomLine());
+            schedule();
+            return;
+        }
+        think(randomLine(), 720);
     }
 
     function react(type) {
@@ -218,8 +279,7 @@ export function createBubble({ host, row, button, notify }) {
         }
         special = true;
         pendingReply = '';
-        paint(line);
-        schedule();
+        think(line, 480);
     }
 
     function onVisibility() {

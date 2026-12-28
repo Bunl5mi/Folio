@@ -2469,7 +2469,7 @@ tokenCounter = tokenModule.createTokenCounter({
     }
 });
 
-void import('./bubble.js?layout=toast-1').then(module => {
+void import('./bubble.js?layout=round-thought-2').then(module => {
     if (destroyed) return;
     bubble = module.createBubble({
         host,
