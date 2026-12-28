@@ -42,7 +42,7 @@ async function prepareImage(file) {
     return result;
 }
 
-export function createBrandIcon({ host, button, notify, isBusy }) {
+export function createBrandIcon({ host, button, notify, isBusy, getBubble, bubbleReact }) {
     let disposed = false;
     let serial = 0;
     let sheet = null;
@@ -58,7 +58,7 @@ export function createBrandIcon({ host, button, notify, isBusy }) {
         fallback.hidden = Boolean(current);
         fallback.style.display = current ? 'none' : '';
         button.classList.toggle('folio-has-picture', Boolean(current));
-        button.title = current ? '更换 Folio 图标' : '选择 Folio 图标';
+        button.title = '自定义图标与兔兔气泡';
     }
 
     function load() {
@@ -80,8 +80,8 @@ export function createBrandIcon({ host, button, notify, isBusy }) {
         const ticket = ++serial;
         const panel = openSheet({
             host,
-            title: '自定义图标',
-            subtitle: 'Folio · 仅保存在这台设备',
+            title: '图标与气泡',
+            subtitle: '仅保存在这台设备',
             onClose() {
                 if (sheet === panel) {
                     sheet = null;
@@ -127,6 +127,14 @@ export function createBrandIcon({ host, button, notify, isBusy }) {
         note.className = 'fp-note';
         note.textContent = '支持透明 PNG、WebP 和 JPEG。图片完整显示，不裁切、不上传，也不会随预设导出。';
         panel.body.appendChild(note);
+        const companion = getBubble?.();
+        if (companion) {
+            try {
+                companion.settingsPanel(panel);
+            } catch (error) {
+                console.warn('[Folio] 气泡设置暂不可用', error);
+            }
+        }
         input.addEventListener('change', async () => {
             const file = input.files?.[0];
             if (!file || disposed || ticket !== serial) return;
@@ -137,6 +145,7 @@ export function createBrandIcon({ host, button, notify, isBusy }) {
                 localStorage.setItem(KEY, value);
                 paint(value);
                 close();
+                bubbleReact?.('picture');
                 notify('图标已更新');
             } catch (error) {
                 if (!disposed && ticket === serial) notify(error?.name === 'QuotaExceededError' ? '本机储存空间不足，原图标仍保留' : error.message);

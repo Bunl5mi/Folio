@@ -1,4 +1,4 @@
-import { createLibrary } from './library.js?layout=drawer-1';
+import { createLibrary } from './library.js?layout=drawer-1&bubble=1';
 import { groupTotal, summaryText } from './token-counter.js';
 import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';

@@ -735,6 +735,10 @@ const reserved = new Set(
                     return;
                 }
 
+                if (confirmed) {
+                    options.bubbleReact?.(relink ? 'link' : operation === '创建' ? 'create' : 'insert');
+                }
+
                 notify(
                     confirmed
                         ? `已${relink ? '链接' : operation} ${inserted.length} 条提示词`
@@ -1626,6 +1630,7 @@ if (collection) {
                 });
 
                 if (success) {
+                    options.bubbleReact?.('favorite');
                     notify(`已收藏 ${records.length} 条提示词`);
                 }
             });

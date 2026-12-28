@@ -296,13 +296,15 @@ let pendingRefresh = false;
     host.innerHTML = `
         <div class="folio-toolbar">
             <div class="folio-toolbar-title">
-                <button type="button" class="folio-brand-button" aria-label="自定义 Folio 图标" aria-haspopup="dialog">
+                <div class="folio-brand-row">
+                <button type="button" class="folio-brand-button" aria-label="自定义图标与兔兔气泡" aria-haspopup="dialog">
                     <img class="folio-brand-image" alt="Folio" hidden>
                     <svg class="folio-brand-default" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M16 8.5C12 5.8 7.8 5.5 3.5 6.5V25C8 24 12 24.2 16 27C20 24.2 24 24 28.5 25V6.5C24.2 5.5 20 5.8 16 8.5Z"/>
                         <path d="M16 8.5V27M8 11L12 12M8 15L12 16M20 12L24 11M20 16L24 15"/>
                     </svg>
                 </button>
+                </div>
                 <span class="folio-summary" title="统计已开启的预设固定正文，包含系统提示词，不含聊天历史、角色卡、世界书及其他动态占位内容">
                     正在读取预设
                 </span>
@@ -2085,6 +2087,7 @@ function sync(ticket, attempt = 0) {
     if (destroyed) return;
     tokenCounter?.reset();
     brandIcon?.close();
+    bubble?.reset();
     closeNativeInspect(false);
     clearRecovery();
 
@@ -2291,6 +2294,16 @@ let tools = null;
 let tokenCounter = null;
 let tokenModule = null;
 let brandIcon = null;
+let bubble = null;
+
+function bubbleReact(type) {
+    if (destroyed || !bubble) return;
+    try {
+        bubble.react(type);
+    } catch (error) {
+        console.warn('[Folio] 兔兔互动暂不可用', error);
+    }
+}
 
 function groupIsEnabled(preset, group) {
     return generation ? generation.enabled(preset, group) : group.enabled !== false;
@@ -2351,6 +2364,7 @@ let sortingBusy = false;
         saveManualFolds(current.groups, next);
         render();
         tools?.rememberGroups();
+        bubbleReact(next ? 'fold' : 'unfold');
     });
 
     function destroy() {
@@ -2359,6 +2373,8 @@ let sortingBusy = false;
     tokenCounter = null;
     brandIcon?.dispose();
     brandIcon = null;
+    bubble?.dispose();
+    bubble = null;
     closeNativeInspect(false);
     clearRecovery();
     revision++;
@@ -2420,9 +2436,9 @@ tools?.dispose();
     import('./generation.js'),
 import('./drag.js'),
 import('./management.js?layout=folio-simple-1'),
-import('./tools.js?layout=folio-simple-1'),
+import('./tools.js?layout=folio-simple-1&bubble=1'),
 import('./token-counter.js'),
-import('./brand-icon.js')
+import('./brand-icon.js?bubble=1')
 
 
 ]);
@@ -2453,9 +2469,26 @@ tokenCounter = tokenModule.createTokenCounter({
     }
 });
 
+void import('./bubble.js?layout=toast-1').then(module => {
+    if (destroyed) return;
+    bubble = module.createBubble({
+        host,
+        row: find('.folio-brand-row'),
+        button: find('.folio-brand-button'),
+        notify(text) {
+            if (window.toastr?.info) window.toastr.info(text);
+            else setWarning(text);
+        }
+    });
+}).catch(error => {
+    if (!destroyed) console.warn('[Folio] 兔兔气泡加载失败，其他功能仍可使用', error);
+});
+
 brandIcon = modules[9].createBrandIcon({
     host,
     button: find('.folio-brand-button'),
+    getBubble: () => bubble,
+    bubbleReact,
     isBusy: () => destroyed || operationBusy || sortingBusy,
     notify(text) {
         if (window.toastr?.info) window.toastr.info(text);
@@ -2504,6 +2537,7 @@ tools = modules[7].createTools({
     host,
     toolbar: find('.folio-toolbar'),
     itemsArea,
+    bubbleReact,
     recalculateTokens() {
         tokenCounter?.recalculate();
     },

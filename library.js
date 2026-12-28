@@ -1,6 +1,6 @@
 import {
     createInsertion
-} from './insertion.js';
+} from './insertion.js?bubble=1';
 
 const KEY = 'ruru_folio_library_v1';
 
@@ -739,6 +739,7 @@ const insertion = createInsertion({
                 }, expected);
 
                 if (success) {
+                    if (!item) options.bubbleReact?.('favorite');
                     notify(item ? '收藏已更新' : '已加入收藏库');
                 }
             }
