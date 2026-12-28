@@ -1,4 +1,4 @@
-import { readOriginal, buildModel } from './groups.js';
+import { readOriginal, buildModel } from './groups.js?compat=dual-1';
 import { listMemories, getMemory, putMemory, removeMemory } from './memory-store.js';
 
 const PERSONAL = 'ruru_folio_personal_v2';
@@ -236,6 +236,27 @@ export function createGroupMemory(options) {
     const announced = new Set();
     let renameRevision = 0;
     let pendingRename = null;
+    const declinedCopies = new Set();
+
+    function copyIdentity(pm, order) {
+        try {
+            const values = order.map(entry => {
+                const source = pm.getPromptById(entry.identifier);
+                if (!source || source.identifier !== entry.identifier) throw new Error('提示词尚未同步');
+                return [
+                    entry.identifier,
+                    String(source.name || ''),
+                    String(source.content ?? ''),
+                    String(source.role || 'system'),
+                    Boolean(source.marker),
+                    source.system_prompt === true
+                ];
+            });
+            return JSON.stringify(values);
+        } catch {
+            return null;
+        }
+    }
 
     function copyRenamedPreset(old, current) {
         if (disposed || writing || isBusy()) return false;
@@ -247,11 +268,15 @@ export function createGroupMemory(options) {
         const select = document.querySelector('#settings_preset_openai');
         if (!select || String(select.selectedOptions?.[0]?.textContent || '').trim() !== current.preset) return false;
         const names = new Set([...select.options].map(option => String(option.textContent || '').trim()));
-        if (!names.has(current.preset) || names.has(old.preset)) return false;
-        if (names.size !== old.names.size) return false;
+        if (!names.has(current.preset)) return false;
+        const savingAs = names.has(old.preset);
+        if (names.size !== old.names.size + Number(savingAs)) return false;
+        if (names.size !== select.options.length || old.duplicateNames) return false;
         for (const name of old.names) {
-            if (name !== old.preset && !names.has(name)) return false;
+            if ((savingAs || name !== old.preset) && !names.has(name)) return false;
         }
+        const copyKey = JSON.stringify([old.preset, current.preset]);
+        if (savingAs && declinedCopies.has(copyKey)) return false;
 
         const pm = getManager();
         if (!pm?.serviceSettings || pm.activeCharacter == null) return false;
@@ -259,6 +284,11 @@ export function createGroupMemory(options) {
         if (typeof nativeName === 'string' && nativeName.trim() && !/^\d+$/.test(nativeName.trim()) && nativeName.trim() !== current.preset) return false;
         const order = pm.getPromptOrderForCharacter(pm.activeCharacter);
         if (!Array.isArray(order) || !equal(order.map(item => item.identifier).sort(), current.ids)) return false;
+        if (savingAs) {
+            if (!old.identity || old.identity !== copyIdentity(pm, order)) return false;
+            if (old.characterId !== String(pm.activeCharacter.id)) return false;
+            if (!old.model.groups.length) return false;
+        }
 
         const personal = read(PERSONAL);
         const switches = read(SWITCHES);
@@ -276,6 +306,26 @@ export function createGroupMemory(options) {
         const expected = buildModel(pm.serviceSettings, prompts, current.preset, record);
         const comparable = model => model.groups.map(group => [group.id, group.name, group.children.map(item => item.id)]);
         if (!equal(comparable(old.model), comparable(expected))) return false;
+
+        if (savingAs) {
+            if (!equal(old.original, readOriginal(pm.serviceSettings, order.map(item => item.identifier)))) return false;
+            if (typeof window.confirm !== 'function') return false;
+            const accepted = window.confirm(`检测到可能是另存为的新预设。\n\n来源：${old.preset}\n目标：${current.preset}\n\n已核对 ${current.ids.length} 条提示词，来源有 ${old.model.groups.length} 个分组。\n\n是否复制个人分组、成员归属、开关和已保存的折叠设置？\n\n只在确认是同一预设的副本时选择确定。旧预设保持不变。`);
+            if (!accepted) {
+                declinedCopies.add(copyKey);
+                renameHint = null;
+                pendingRename = null;
+                renameRevision++;
+                return false;
+            }
+            if (disposed || writing || isBusy() || getPreset() !== current.preset || getModel() !== current.model || getManager() !== pm) return false;
+            if (pm.activeCharacter == null || String(pm.activeCharacter.id) !== old.characterId) return false;
+            const latestOrder = pm.getPromptOrderForCharacter(pm.activeCharacter);
+            if (!Array.isArray(latestOrder) || copyIdentity(pm, latestOrder) !== old.identity) return false;
+            if (localStorage.getItem(PERSONAL) !== personal.raw || localStorage.getItem(SWITCHES) !== switches.raw) return false;
+            if (!equal(old.original, readOriginal(pm.serviceSettings, latestOrder.map(item => item.identifier)))) return false;
+            if (String(select.selectedOptions?.[0]?.textContent || '').trim() !== current.preset) return false;
+        }
 
         if (hasRecord) personal.data[nextKey] = record;
         for (const [key, value] of Object.entries(oldStates)) {
@@ -301,7 +351,18 @@ export function createGroupMemory(options) {
             writeChecked(SWITCHES, switches.raw, nextSwitches);
             assert(getPreset() === current.preset && getModel() === current.model, '预设已经切换');
             const checked = buildModel(pm.serviceSettings, prompts, current.preset);
-            assert(equal(layout(checked), layout(expected)), '改名后分组校验失败');
+            assert(equal(layout(checked), layout(expected)), '迁移后分组校验失败');
+            const savedPersonal = read(PERSONAL).data;
+            const savedSwitches = read(SWITCHES).data;
+            if (hasRecord) {
+                assert(equal(savedPersonal[oldKey], record), '原预设个人分组发生变化');
+                assert(equal(savedPersonal[nextKey], record), '新预设个人分组校验失败');
+            }
+            assert(equal(statesFor(savedSwitches, old.preset), oldStates), '来源分组开关发生变化');
+            for (const [key, value] of Object.entries(oldStates)) {
+                const groupId = JSON.parse(key)[1];
+                assert(savedSwitches[JSON.stringify([current.preset, groupId])] === value, '新预设分组开关校验失败');
+            }
         } catch (error) {
             for (const item of changed.reverse()) {
                 try {
@@ -317,7 +378,7 @@ export function createGroupMemory(options) {
         previousView = null;
         renameRevision++;
         refreshGroupMemory();
-        notify('预设已改名，个人分组及开关已自动保留');
+        notify(savingAs ? '新预设已继承个人分组及开关，原预设保持不变' : '预设已改名，个人分组及开关已自动保留');
         return true;
     }
 
@@ -333,13 +394,14 @@ export function createGroupMemory(options) {
 
             try {
                 if (copyRenamedPreset(old, current)) return;
+                if (disposed || ticket !== renameRevision || !pendingRename) return;
             } catch (error) {
                 pendingRename = null;
                 notify('自动保留分组未完成，旧记录仍保留：' + error.message);
                 return;
             }
 
-            const delays = [180, 400, 800, 1400];
+            const delays = [180, 400, 800, 1400, 2200];
             if (attempt < delays.length) {
                 window.setTimeout(() => checkLater(attempt + 1), delays[attempt]);
                 return;
@@ -349,7 +411,18 @@ export function createGroupMemory(options) {
             const select = document.querySelector('#settings_preset_openai');
             const names = new Set([...(select?.options || [])].map(option => String(option.textContent || '').trim()));
             if (names.has(old.preset)) {
-                if (renameHint?.target === current.preset) renameHint = null;
+                const copyKey = JSON.stringify([old.preset, current.preset]);
+                const targetKey = 'preset:' + encodeURIComponent(current.preset);
+                try {
+                    const protectedTarget = own(read(PERSONAL).data, targetKey) || Object.keys(statesFor(read(SWITCHES).data, current.preset)).length > 0;
+                    if (!protectedTarget && !declinedCopies.has(copyKey) && !announced.has(copyKey) && old.model.groups.length) {
+                        announced.add(copyKey);
+                        renameHint = { source: old.preset, target: current.preset };
+                        notify('检测到可能的另存为预设，未能安全复制分组。请到「备份与恢复 → 找回丢失的分组」核对来源。');
+                    } else if (renameHint?.target === current.preset) renameHint = null;
+                } catch {
+                    notify('分组记录读取异常，未自动复制个人配置');
+                }
                 return;
             }
             const key = JSON.stringify([old.preset, current.preset]);
@@ -381,15 +454,40 @@ export function createGroupMemory(options) {
         if (!ids.every(id => typeof id === 'string' && id) || new Set(ids).size !== ids.length) return;
         const visible = model.items.flatMap(item => item.type === 'group' ? item.group.children.map(child => child.id) : [item.prompt.id]);
         if (visible.length !== ids.length || !equal([...visible].sort(), [...ids].sort())) return;
-        if (previousView?.preset === preset && previousView.model === model) return;
         const names = new Set([...select.options].map(option => String(option.textContent || '').trim()));
-        const current = { model, preset, names, ids: [...ids].sort() };
+        const identity = copyIdentity(pm, order);
+        if (!identity) return;
+        const current = {
+            model,
+            preset,
+            names,
+            ids: [...ids].sort(),
+            identity,
+            original: readOriginal(pm.serviceSettings, ids),
+            characterId: String(pm.activeCharacter.id),
+            duplicateNames: names.size !== select.options.length
+        };
         const old = previousView;
+        if (old?.preset === preset && names.size === old.names.size + 1 && [...old.names].every(name => names.has(name))) {
+            const recentlyAdded = [...names].filter(name => !old.names.has(name));
+            if (recentlyAdded.length === 1) {
+                current.namesBeforeAddition = old.names;
+                current.addedName = recentlyAdded[0];
+                current.addedAt = Date.now();
+            }
+        } else if (old?.preset === preset && old.addedName && names.has(old.addedName) && Date.now() - old.addedAt < 10000) {
+            current.namesBeforeAddition = old.namesBeforeAddition;
+            current.addedName = old.addedName;
+            current.addedAt = old.addedAt;
+        }
         previousView = current;
         if (!old) return;
         if (old.preset === preset) {
             if (pendingRename?.current.preset === preset) pendingRename.current.model = model;
             return;
+        }
+        if (old.addedName === preset && old.namesBeforeAddition && Date.now() - old.addedAt < 10000) {
+            old.names = old.namesBeforeAddition;
         }
 
         renameRevision++;
@@ -420,6 +518,8 @@ export function createGroupMemory(options) {
         }
 
         if (newName) {
+            const copyKey = JSON.stringify([old.preset, preset]);
+            if (!oldGone && declinedCopies.has(copyKey)) return;
             renameHint = { source: old.preset, target: preset };
             checkPendingRename(old, current);
         }
@@ -2291,6 +2391,10 @@ export function createGroupMemory(options) {
             disposed = true;
             revision++;
             autoRevision++;
+            renameRevision++;
+            pendingRename = null;
+            previousView = null;
+            declinedCopies.clear();
             window.clearTimeout(timer);
         }
     };

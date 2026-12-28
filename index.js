@@ -2431,12 +2431,12 @@ tools?.dispose();
             const modules = await Promise.all([
     import('../../../openai.js'),
     import('../../../../script.js'),
-    import('./groups.js'),
+    import('./groups.js?compat=dual-1'),
     import('./actions.js?v=0.3.2&inspect=3'),
     import('./generation.js'),
 import('./drag.js'),
 import('./management.js?layout=folio-simple-1'),
-import('./tools.js?layout=folio-simple-1&bubble=1'),
+import('./tools.js?layout=folio-simple-1&bubble=1&compat=dual-1'),
 import('./token-counter.js'),
 import('./brand-icon.js?bubble=1')
 

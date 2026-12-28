@@ -54,20 +54,29 @@ export function readOriginal(settings, ids) {
     const extensions = settings?.extensions || {};
 
     const embedded = readEmbedded(settings, ids);
-    if (embedded !== null) return embedded;
+    if (embedded?.length) return embedded;
+    if (embedded !== null && extensions.ruruFolio?.groups?.length === 0 && extensions.ruruFolio?.emptyIntent === true) return embedded;
 
-    const source =
-        extensions.baibaiToolkit?.presetPromptGroups ||
-        extensions.presetPromptGroups ||
-        settings?.baibaiToolkit?.presetPromptGroups;
+    const sources = [
+        extensions.baibaiToolkit?.presetPromptGroups,
+        extensions.presetPromptGroups,
+        settings?.baibaiToolkit?.presetPromptGroups
+    ];
 
     const groups = [];
     const seen = new Set();
 
-    if (Array.isArray(source?.groups)) {
-        const mapping = source.prompts || {};
+    for (const source of sources) {
+        if (!Array.isArray(source?.groups) || !source.prompts || typeof source.prompts !== 'object' || Array.isArray(source.prompts)) continue;
+        const mapping = source.prompts;
+        seen.clear();
+        const ordered = source.groups.map((item, index) => ({ item, index })).sort((a, b) => {
+            const first = Number.isFinite(a.item?.order) ? a.item.order : a.index;
+            const second = Number.isFinite(b.item?.order) ? b.item.order : b.index;
+            return first - second || a.index - b.index;
+        });
 
-        for (const item of source.groups) {
+        for (const { item } of ordered) {
             if (!item?.id) continue;
 
             const id = String(item.id);
@@ -95,9 +104,10 @@ export function readOriginal(settings, ids) {
                 imported: true
             });
         }
+        if (groups.length) return groups;
     }
 
-    if (groups.length) return groups;
+    seen.clear();
 
     const compat = extensions.entryGrouping;
 

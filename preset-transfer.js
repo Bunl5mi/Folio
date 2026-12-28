@@ -1,4 +1,4 @@
-import { readEmbedded } from './groups.js';
+import { readEmbedded, readOriginal } from './groups.js?compat=dual-1';
 
 const PERSONAL = 'ruru_folio_personal_v2';
 const SWITCHES = 'ruru_folio_group_switches_v1';
@@ -128,6 +128,69 @@ function embeddedGroups(data) {
         check(group.members.length && group.members.every(id => known.has(id)), '分组中存在找不到的提示词');
     }
     return groups;
+}
+
+function compatibleId() {
+    if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
+}
+
+function makeCompatibleGroups(live) {
+    const ids = new Set(live.ids);
+    const assigned = new Set();
+    const used = new Set();
+    const prompts = Object.create(null);
+    const groups = [];
+    const ordered = live.model.items.filter(item => item.type === 'group').map(item => item.group);
+    const saved = new Map(live.model.groups.map((group, index) => [group.id, live.groups[index]]));
+    check(ordered.length === live.groups.length, '兼容分组数量不一致');
+    for (const [index, group] of ordered.entries()) {
+        const source = saved.get(group.id);
+        check(source && source.name === group.name && source.members.length, '分组数据尚未同步');
+        let id = group.id.startsWith('original:') ? group.id.slice(9) : '';
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || used.has(id)) {
+            do { id = compatibleId(); } while (used.has(id));
+        }
+        used.add(id);
+        groups.push({
+            id,
+            name: source.name,
+            order: index,
+            collapsed: source.collapsed,
+            enabled: source.enabled
+        });
+        for (const member of source.members) {
+            check(ids.has(member) && !assigned.has(member), '兼容分组成员重复或不存在');
+            assigned.add(member);
+            prompts[member] = { groupId: id };
+        }
+    }
+    const pack = { version: 1, groups, prompts };
+    const decoded = readOriginal({ extensions: { baibaiToolkit: { presetPromptGroups: pack } } }, live.ids);
+    check(decoded.length === ordered.length, '兼容分组回读数量校验失败');
+    for (const [index, group] of decoded.entries()) {
+        const source = saved.get(ordered[index].id);
+        check(group.name === source.name && group.enabled === source.enabled && group.collapsed === source.collapsed && same(group.ids, source.members), '兼容分组回读校验失败');
+    }
+    check(assigned.size === live.groups.reduce((sum, group) => sum + group.members.length, 0), '兼容分组成员数量异常');
+    return pack;
+}
+
+function inspectCompatibleGroups(data) {
+    const ids = data.prompts.map(item => item.identifier);
+    const extensions = data.extensions || {};
+    const source = extensions.baibaiToolkit?.presetPromptGroups || extensions.presetPromptGroups || data.baibaiToolkit?.presetPromptGroups;
+    if (!source) return null;
+    const groups = readOriginal({ extensions: { baibaiToolkit: { presetPromptGroups: source } } }, ids);
+    return {
+        groups,
+        declared: Array.isArray(source.groups) ? source.groups.length : 0,
+        members: groups.reduce((sum, group) => sum + group.ids.length, 0)
+    };
 }
 
 const EXPORT_FIELDS = {
@@ -379,14 +442,31 @@ export function createPresetTransfer(options) {
         output.extensions = { ...(output.extensions || {}) };
         output.extensions.ruruFolio = {
             schema: 1,
-            groups: clone(live.groups)
+            groups: clone(live.groups),
+            emptyIntent: live.groups.length === 0
         };
+
+        const compatible = makeCompatibleGroups(live);
+        const toolkit = output.extensions.baibaiToolkit;
+        check(toolkit == null || object(toolkit), '模板中的白白工具箱扩展格式异常，未导出');
+        output.extensions.baibaiToolkit = {
+            ...(toolkit || {}),
+            presetPromptGroups: compatible
+        };
+        if (Object.prototype.hasOwnProperty.call(output.extensions, 'presetPromptGroups')) {
+            output.extensions.presetPromptGroups = clone(compatible);
+        }
+        if (object(output.baibaiToolkit) && Object.prototype.hasOwnProperty.call(output.baibaiToolkit, 'presetPromptGroups')) {
+            output.baibaiToolkit.presetPromptGroups = clone(compatible);
+        }
 
         const checked = validatePrompts(output.prompts);
         validateOrders(output.prompt_order, checked);
         const groups = embeddedGroups(output);
         check(groups && groups.length === live.groups.length, '内嵌分组校验失败');
         check(signature(output.extensions.ruruFolio.groups) === signature(live.groups), '分组成员、开关或折叠状态校验失败');
+        const exported = JSON.parse(JSON.stringify(output.extensions.baibaiToolkit.presetPromptGroups));
+        check(signature(exported) === signature(compatible), '兼容分组序列化校验失败');
         const active = output.prompt_order.find(item => String(item.character_id) === live.activeId);
         check(active && same(active.order.map(entry => entry.identifier), live.ids), '排列校验失败');
         for (const id of live.ids) {
@@ -430,7 +510,7 @@ export function createPresetTransfer(options) {
             ['未链接普通原件', excluded.length]
         ]);
 
-        notice(sheet, '两种导出方式均保留分组、成员、分组开关和当前折叠状态。安装 Folio 后可读取这些配置。');
+        notice(sheet, '两种导出方式均写入 Folio 与白白工具箱格式的分组数据，包含名称、成员、开关和当前折叠状态。');
 
         const modes = node('div', 'fp-modes');
         modes.setAttribute('role', 'radiogroup');
@@ -474,6 +554,9 @@ export function createPresetTransfer(options) {
         }
 
         infoLine('参数来源', '酒馆当前设置');
+        infoLine('分组格式', 'Folio + 白白工具箱');
+        infoLine('兼容格式版本', 'presetPromptGroups v1');
+        infoLine('分组成员', live.groups.reduce((sum, group) => sum + group.members.length, 0));
         infoLine('自动识别参数', Object.keys(initial.values).length);
         infoLine('温度', initial.values.temperature ?? '未读取');
         infoLine('上下文长度', initial.values.openai_max_context ?? '未读取');
@@ -488,7 +571,7 @@ export function createPresetTransfer(options) {
             info.appendChild(missing);
         }
 
-        info.appendChild(node('div', 'fp-note', '自动导出只包含已识别的预设参数及 Folio 分组。其他扩展数据和未识别参数不自动写入。'));
+        info.appendChild(node('div', 'fp-note', '自动导出包含已识别的预设参数、Folio 分组和白白工具箱兼容分组。其他扩展设置及未识别参数不自动写入。'));
         if (extensions.length) {
             info.appendChild(node('div', 'fp-note', '其他扩展：' + extensions.join('、')));
         }
@@ -600,7 +683,7 @@ export function createPresetTransfer(options) {
         else list(sheet, '完整版本将保留的未链接原件', unlinked);
 
         const otherExtensions = Object.keys(data.extensions || {}).filter(key => key !== 'ruruFolio');
-        if (otherExtensions.length) notice(sheet, '模板包含其他扩展数据：' + otherExtensions.join('、') + '。将原样保留，请确认适合分享。');
+        if (otherExtensions.length) notice(sheet, '模板包含其他扩展数据：' + otherExtensions.join('、') + '。白白工具箱的分组字段将按当前 Folio 分组重新生成，其余扩展设置保留，请确认适合分享。');
         if (live.groups.some(group => !group.enabled)) notice(sheet, '包含关闭的分组。未安装 Folio 时，酒馆可能仍会使用组内已开启的条目。');
 
         const wrapper = node('label', 'fp-field');
@@ -619,7 +702,7 @@ export function createPresetTransfer(options) {
             ['不再使用的旧模板原件', difference.removed.length]
         ]);
 
-        notice(sheet, '提示词和全部排列使用当前实际数据。其他参数、其他扩展使用所选模板。文件包含提示词正文，请核对后再分享。');
+        notice(sheet, '提示词、全部排列及两种分组格式使用当前实际数据。其他参数和扩展设置使用所选模板。文件包含提示词正文，请核对后再分享。');
 
         const section = sheet.section();
         sheet.item(section, '确认生成 JSON', 'fa-file-export', () => {
@@ -809,6 +892,25 @@ export function createPresetTransfer(options) {
                     sheet.clear();
                     sheet.setTitle('预设文件检查', data.name + ' → ' + latest.preset);
                     showDifference(sheet, data, latest, fileInfo);
+                    const compatible = inspectCompatibleGroups(data);
+                    if (compatible) {
+                        stats(sheet, [
+                            ['白白工具箱声明分组', compatible.declared],
+                            ['有效兼容分组', compatible.groups.length],
+                            ['有效兼容成员', compatible.members]
+                        ]);
+                        list(sheet, '白白工具箱分组详情', compatible.groups.map(group => ({ name: group.name, identifier: `${group.ids.length} 条 · ${group.enabled ? '开启' : '关闭'} · ${group.collapsed ? '折叠' : '展开'}` })));
+                        const embedded = readEmbedded(data, data.prompts.map(item => item.identifier));
+                        if (data.extensions?.ruruFolio && !embedded?.length && compatible.groups.length && !data.extensions.ruruFolio.emptyIntent) {
+                            notice(sheet, '检测到 Folio 分组为空或已失效，当前版本可回退读取有效的白白工具箱分组。');
+                        } else if (embedded?.length && compatible.groups.length) {
+                            const compare = groups => groups.map(group => JSON.stringify([group.name, group.enabled, group.collapsed, [...group.ids].sort()])).sort();
+                            const consistent = signature(compare(embedded)) === signature(compare(compatible.groups));
+                            notice(sheet, consistent ? '两种分组格式的名称、成员和状态一致。' : '两套分组内容不同，目前优先读取有效的 Folio 分组，请核对文件来源。');
+                        }
+                    } else {
+                        notice(sheet, '文件没有白白工具箱兼容分组字段。');
+                    }
                     if (data.name.trim() !== latest.preset.trim()) notice(sheet, '文件与当前预设名称不同，请确认比较对象。');
                     if (data.extensions?.ruruFolio) {
                         try {

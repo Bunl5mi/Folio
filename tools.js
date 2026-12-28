@@ -4,8 +4,8 @@ import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
 import { createNativeTools } from './native.js';
-import { createPresetTransfer } from './preset-transfer.js';
-import { createGroupMemory } from './group-memory.js?layout=simple-backup-1';
+import { createPresetTransfer } from './preset-transfer.js?compat=dual-1';
+import { createGroupMemory } from './group-memory.js?layout=simple-backup-1&compat=dual-1';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
