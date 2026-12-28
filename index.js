@@ -303,7 +303,7 @@ let pendingRefresh = false;
                         <path d="M16 8.5V27M8 11L12 12M8 15L12 16M20 12L24 11M20 16L24 15"/>
                     </svg>
                 </button>
-                <span class="folio-summary" title="当前已开启的普通预设正文 Token，不含聊天历史、世界书及动态内容">
+                <span class="folio-summary" title="统计已开启的预设固定正文，包含系统提示词，不含聊天历史、角色卡、世界书及其他动态占位内容">
                     正在读取预设
                 </span>
             </div>

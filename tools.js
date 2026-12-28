@@ -1045,7 +1045,7 @@ function updateGroupTokens(group, bar) {
         ? '正在计算提示词正文 Token'
         : result.unknown
             ? '部分正文暂时无法获得可靠的 Token 数量'
-            : `计入 ${result.included} 条普通正文，合计 ${result.amount} Tokens`;
+            : `计入 ${result.included} 条预设固定正文，合计 ${result.amount} Tokens`;
 }
 
 

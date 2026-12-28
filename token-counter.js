@@ -1,12 +1,20 @@
 const EXCLUDED = new Set([
-    'chatHistory', 'worldInfoBefore', 'worldInfoAfter',
-    'personaDescription', 'charDescription', 'charPersonality',
-    'scenario', 'dialogueExamples', 'agentSystemPrompt',
-    'agentTask', 'agentResults'
+    'chatHistory',
+    'worldInfoBefore',
+    'worldInfoAfter',
+    'personaDescription',
+    'charDescription',
+    'charPersonality',
+    'scenario',
+    'dialogueExamples',
+    'agentTask',
+    'agentResults'
 ]);
 
 function eligible(source) {
-    return Boolean(source && source.system_prompt === false && !source.marker && !EXCLUDED.has(source.identifier));
+    if (!source || source.marker) return false;
+    if (EXCLUDED.has(source.identifier)) return false;
+    return typeof source.content === 'string';
 }
 
 function numberOf(value) {
