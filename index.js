@@ -238,6 +238,56 @@ let pendingRefresh = false;
 
     const subscriptions = [];
     const folds = new Map();
+    let temporaryFoldDepth = 0;
+
+    function temporaryFoldClick(button) {
+        if (!button) return;
+        temporaryFoldDepth++;
+        try {
+            button.click();
+        } finally {
+            temporaryFoldDepth--;
+        }
+    }
+
+    function saveManualFolds(groups, value) {
+        if (temporaryFoldDepth > 0) return;
+        if (!current || current.preset !== presetName() || !groups.length) return;
+        if (groups.some(group => !current.groups.includes(group))) return;
+
+        try {
+            const storageKey = 'ruru_folio_personal_v2';
+            const key = 'preset:' + encodeURIComponent(current.preset);
+            const raw = localStorage.getItem(storageKey);
+            const data = JSON.parse(raw === null ? '{}' : raw);
+            const valid = item => item !== null && typeof item === 'object' && !Array.isArray(item);
+            if (!valid(data)) throw new Error('个人分组储存格式异常');
+            const record = Object.prototype.hasOwnProperty.call(data, key) ? data[key] : {};
+            if (!valid(record)) throw new Error('当前预设的分组记录异常');
+            if (record.folded !== undefined && !valid(record.folded)) throw new Error('折叠记录格式异常');
+
+            const folded = { ...(record.folded || {}) };
+            for (const group of groups) {
+                folded['g:' + group.id] = Boolean(value);
+            }
+
+            data[key] = { ...record, folded };
+            const written = JSON.stringify(data);
+            if (localStorage.getItem(storageKey) !== raw) throw new Error('分组记录已变化');
+            localStorage.setItem(storageKey, written);
+            if (localStorage.getItem(storageKey) !== written) throw new Error('储存校验失败');
+
+            for (const group of groups) {
+                group.collapsed = Boolean(value);
+                folds.delete(foldKey(group));
+            }
+        } catch (error) {
+            const message = '折叠状态暂时未能保存：' + error.message;
+            if (window.toastr?.warning) window.toastr.warning(message);
+            else setWarning(message);
+        }
+    }
+
 
     const host = document.createElement('section');
 
@@ -1652,10 +1702,9 @@ tools?.updateGroupTokens(group, bar);
                 return;
             }
 
-            folds.set(
-                foldKey(group),
-                !isFolded(group)
-            );
+            const next = !isFolded(group);
+            folds.set(foldKey(group), next);
+            saveManualFolds([group], next);
 
             applyFold();
             refreshFoldButton();
@@ -2227,7 +2276,10 @@ let sortingBusy = false;
 
 
     foldButton.addEventListener('click', () => {
-        if (!current) return;
+        if (!current || current.preset !== presetName()) {
+            scheduleSync(0);
+            return;
+        }
 
         const next = !current.groups.every(
             group => isFolded(group)
@@ -2237,6 +2289,7 @@ let sortingBusy = false;
             folds.set(foldKey(group), next);
         }
 
+        saveManualFolds(current.groups, next);
         render();
         tools?.rememberGroups();
     });
@@ -2467,39 +2520,27 @@ tools = modules[7].createTools({
 
 
     expandGroup(group) {
-    if (!current || !isFolded(group)) {
-        return;
-    }
+        if (!current || !current.groups.includes(group) || !isFolded(group)) return;
 
-    const wrapper = [...itemsArea.children]
-        .find(node =>
+        const wrapper = [...itemsArea.children].find(node =>
             node.dataset.groupId === group.id
         );
 
-    wrapper?.querySelector(
-        '.folio-group-heading'
-    )?.click();
-},
+        temporaryFoldClick(wrapper?.querySelector('.folio-group-heading'));
+    },
 
 getFolded(group) {
     return isFolded(group);
 },
 
 restoreFold(group, collapsed) {
-    if (
-        !current ||
-        !current.groups.includes(group) ||
-        isFolded(group) === collapsed
-    ) return;
+    if (!current || !current.groups.includes(group) || isFolded(group) === collapsed) return;
 
-    const wrapper = [...itemsArea.children]
-        .find(node =>
-            node.dataset.groupId === group.id
-        );
+    const wrapper = [...itemsArea.children].find(node =>
+        node.dataset.groupId === group.id
+    );
 
-    wrapper?.querySelector(
-        '.folio-group-heading'
-    )?.click();
+    temporaryFoldClick(wrapper?.querySelector('.folio-group-heading'));
 },
 
 

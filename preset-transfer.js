@@ -386,6 +386,7 @@ export function createPresetTransfer(options) {
         validateOrders(output.prompt_order, checked);
         const groups = embeddedGroups(output);
         check(groups && groups.length === live.groups.length, '内嵌分组校验失败');
+        check(signature(output.extensions.ruruFolio.groups) === signature(live.groups), '分组成员、开关或折叠状态校验失败');
         const active = output.prompt_order.find(item => String(item.character_id) === live.activeId);
         check(active && same(active.order.map(entry => entry.identifier), live.ids), '排列校验失败');
         for (const id of live.ids) {
@@ -423,9 +424,13 @@ export function createPresetTransfer(options) {
             ['提示词原件', live.prompts.length],
             ['当前排列', live.ids.length],
             ['分组数量', live.groups.length],
+            ['展开的分组', live.groups.filter(group => !group.collapsed).length],
+            ['折叠的分组', live.groups.filter(group => group.collapsed).length],
             ['独立条目', live.model.independentCount],
             ['未链接普通原件', excluded.length]
         ]);
+
+        notice(sheet, '两种导出方式均保留分组、成员、分组开关和当前折叠状态。安装 Folio 后可读取这些配置。');
 
         const modes = node('div', 'fp-modes');
         modes.setAttribute('role', 'radiogroup');
@@ -474,7 +479,7 @@ export function createPresetTransfer(options) {
         infoLine('上下文长度', initial.values.openai_max_context ?? '未读取');
         infoLine('最大回复长度', initial.values.openai_max_tokens ?? '未读取');
         infoLine('排列套数', live.orders.length);
-        infoLine('关闭的分组', live.groups.filter(group => !group.enabled).length);
+        infoLine('已停用的分组', live.groups.filter(group => !group.enabled).length);
 
         if (initial.missing.length) {
             const missing = node('details', 'fp-details');

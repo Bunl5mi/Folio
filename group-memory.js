@@ -234,6 +234,135 @@ export function createGroupMemory(options) {
     let previousView = null;
     let renameHint = null;
     const announced = new Set();
+    let renameRevision = 0;
+    let pendingRename = null;
+
+    function copyRenamedPreset(old, current) {
+        if (disposed || writing || isBusy()) return false;
+        if (getPreset() !== current.preset || getModel() !== current.model) return false;
+        if (!old?.preset || !current.preset || old.preset === current.preset) return false;
+        if (old.names.has(current.preset) || !old.names.has(old.preset)) return false;
+        if (!equal(old.ids, current.ids)) return false;
+
+        const select = document.querySelector('#settings_preset_openai');
+        if (!select || String(select.selectedOptions?.[0]?.textContent || '').trim() !== current.preset) return false;
+        const names = new Set([...select.options].map(option => String(option.textContent || '').trim()));
+        if (!names.has(current.preset) || names.has(old.preset)) return false;
+        if (names.size !== old.names.size) return false;
+        for (const name of old.names) {
+            if (name !== old.preset && !names.has(name)) return false;
+        }
+
+        const pm = getManager();
+        if (!pm?.serviceSettings || pm.activeCharacter == null) return false;
+        const nativeName = pm.serviceSettings.preset_settings_openai;
+        if (typeof nativeName === 'string' && nativeName.trim() && !/^\d+$/.test(nativeName.trim()) && nativeName.trim() !== current.preset) return false;
+        const order = pm.getPromptOrderForCharacter(pm.activeCharacter);
+        if (!Array.isArray(order) || !equal(order.map(item => item.identifier).sort(), current.ids)) return false;
+
+        const personal = read(PERSONAL);
+        const switches = read(SWITCHES);
+        const oldKey = 'preset:' + encodeURIComponent(old.preset);
+        const nextKey = 'preset:' + encodeURIComponent(current.preset);
+        const hasRecord = own(personal.data, oldKey);
+        const oldStates = statesFor(switches.data, old.preset);
+        const targetStates = statesFor(switches.data, current.preset);
+        if (!hasRecord && !Object.keys(oldStates).length) return false;
+        if (own(personal.data, nextKey) || Object.keys(targetStates).length) return false;
+
+        const record = hasRecord ? clone(personal.data[oldKey]) : {};
+        validateRecord(record);
+        const prompts = order.map(item => ({ id: item.identifier }));
+        const expected = buildModel(pm.serviceSettings, prompts, current.preset, record);
+        const comparable = model => model.groups.map(group => [group.id, group.name, group.children.map(item => item.id)]);
+        if (!equal(comparable(old.model), comparable(expected))) return false;
+
+        if (hasRecord) personal.data[nextKey] = record;
+        for (const [key, value] of Object.entries(oldStates)) {
+            const pair = JSON.parse(key);
+            if (typeof value !== 'boolean') return false;
+            switches.data[JSON.stringify([current.preset, pair[1]])] = value;
+        }
+
+        const nextPersonal = hasRecord ? JSON.stringify(personal.data) : personal.raw;
+        const nextSwitches = Object.keys(oldStates).length ? JSON.stringify(switches.data) : switches.raw;
+        const changed = [];
+
+        function writeChecked(key, before, after) {
+            if (before === after) return;
+            assert(localStorage.getItem(key) === before, '分组记录已变化');
+            localStorage.setItem(key, after);
+            changed.push({ key, before, after });
+            assert(localStorage.getItem(key) === after, '分组写入校验失败');
+        }
+
+        try {
+            writeChecked(PERSONAL, personal.raw, nextPersonal);
+            writeChecked(SWITCHES, switches.raw, nextSwitches);
+            assert(getPreset() === current.preset && getModel() === current.model, '预设已经切换');
+            const checked = buildModel(pm.serviceSettings, prompts, current.preset);
+            assert(equal(layout(checked), layout(expected)), '改名后分组校验失败');
+        } catch (error) {
+            for (const item of changed.reverse()) {
+                try {
+                    if (localStorage.getItem(item.key) === item.after) restore(item.key, item.before);
+                } catch {}
+            }
+            throw error;
+        }
+
+        renameHint = null;
+        pendingRename = null;
+        previousAuto = '';
+        previousView = null;
+        renameRevision++;
+        refreshGroupMemory();
+        notify('预设已改名，个人分组及开关已自动保留');
+        return true;
+    }
+
+    function checkPendingRename(old, current) {
+        const ticket = ++renameRevision;
+        pendingRename = { old, current };
+
+        function checkLater(attempt) {
+            if (disposed || ticket !== renameRevision || !pendingRename) return;
+            if (getPreset() !== current.preset) return;
+            const model = getModel();
+            if (model?.preset === current.preset) current.model = model;
+
+            try {
+                if (copyRenamedPreset(old, current)) return;
+            } catch (error) {
+                pendingRename = null;
+                notify('自动保留分组未完成，旧记录仍保留：' + error.message);
+                return;
+            }
+
+            const delays = [180, 400, 800, 1400];
+            if (attempt < delays.length) {
+                window.setTimeout(() => checkLater(attempt + 1), delays[attempt]);
+                return;
+            }
+
+            pendingRename = null;
+            const select = document.querySelector('#settings_preset_openai');
+            const names = new Set([...(select?.options || [])].map(option => String(option.textContent || '').trim()));
+            if (names.has(old.preset)) {
+                if (renameHint?.target === current.preset) renameHint = null;
+                return;
+            }
+            const key = JSON.stringify([old.preset, current.preset]);
+            if (!announced.has(key)) {
+                announced.add(key);
+                renameHint = { source: old.preset, target: current.preset };
+                notify('检测到预设改名，但无法安全自动复制。旧分组仍可在「旧名迁移与批量找回」中找回。');
+            }
+        }
+
+        window.setTimeout(() => checkLater(0), 100);
+    }
+
 
     function observePresetNames() {
         if (disposed || writing || isBusy()) return;
@@ -257,22 +386,42 @@ export function createGroupMemory(options) {
         const current = { model, preset, names, ids: [...ids].sort() };
         const old = previousView;
         previousView = current;
-        if (!old || old.preset === preset) return;
+        if (!old) return;
+        if (old.preset === preset) {
+            if (pendingRename?.current.preset === preset) pendingRename.current.model = model;
+            return;
+        }
+
+        renameRevision++;
+        pendingRename = null;
         renameHint = null;
         const newName = !old.names.has(preset);
         const oldGone = !names.has(old.preset);
         if (!newName && !oldGone) return;
         if (!equal(old.ids, current.ids)) return;
+
         const personal = read(PERSONAL).data;
         const oldKey = 'preset:' + encodeURIComponent(old.preset);
         const nextKey = 'preset:' + encodeURIComponent(preset);
-        if (!own(personal, oldKey) || own(personal, nextKey)) return;
-        validateRecord(personal[oldKey]);
-        const key = JSON.stringify([old.preset, preset]);
-        renameHint = { source: old.preset, target: preset };
-        if (!announced.has(key)) {
-            announced.add(key);
-            notify('检测到可能的预设改名或另存为。可在「分组记忆管理 → 旧名迁移与批量找回」复制个人分组。');
+        const oldStates = statesFor(read(SWITCHES).data, old.preset);
+        if (!own(personal, oldKey) && !Object.keys(oldStates).length) return;
+        if (own(personal, oldKey)) validateRecord(personal[oldKey]);
+
+        if (own(personal, nextKey)) {
+            if (oldGone && newName) {
+                const key = JSON.stringify([old.preset, preset]);
+                if (!announced.has(key)) {
+                    announced.add(key);
+                    renameHint = { source: old.preset, target: preset };
+                    notify('新名称已有个人分组，未覆盖。旧记录可在「旧名迁移与批量找回」中查看。');
+                }
+            }
+            return;
+        }
+
+        if (newName) {
+            renameHint = { source: old.preset, target: preset };
+            checkPendingRename(old, current);
         }
     }
 
