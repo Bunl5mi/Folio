@@ -5,7 +5,7 @@ const stylesheet = document.createElement('link');
 stylesheet.rel = 'stylesheet';
 
 stylesheet.href = new URL(
-    './sheet.css?layout=history-repair',
+    './sheet.css?layout=folio-simple-1',
     import.meta.url
 ).href;
 

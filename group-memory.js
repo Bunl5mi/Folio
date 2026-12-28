@@ -356,7 +356,7 @@ export function createGroupMemory(options) {
             if (!announced.has(key)) {
                 announced.add(key);
                 renameHint = { source: old.preset, target: current.preset };
-                notify('检测到预设改名，但无法安全自动复制。旧分组仍可在「旧名迁移与批量找回」中找回。');
+                notify('检测到预设改名，但无法安全自动复制。旧记录仍在，请进入「备份与恢复 → 找回丢失的分组」。');
             }
         }
 
@@ -413,7 +413,7 @@ export function createGroupMemory(options) {
                 if (!announced.has(key)) {
                     announced.add(key);
                     renameHint = { source: old.preset, target: preset };
-                    notify('新名称已有个人分组，未覆盖。旧记录可在「旧名迁移与批量找回」中查看。');
+                    notify('新名称已有个人分组，未覆盖。旧记录可在「找回丢失的分组」中查看。');
                 }
             }
             return;
@@ -1049,7 +1049,7 @@ export function createGroupMemory(options) {
         catch (error) { identityError = error.message; }
 
         sheet.clear();
-        sheet.setTitle(batchMode ? '旧名迁移与批量找回' : '分组归属排查与找回', session.preset);
+        sheet.setTitle(batchMode ? '找回丢失的分组' : '高级排查', session.preset);
         const loading = note(sheet, '正在只读检查本地归属记录、撤销快照和历史记忆……');
         try {
             const memories = await listMemories();
@@ -1530,7 +1530,7 @@ export function createGroupMemory(options) {
             if (!active(sheet, ticket)) return;
             verify(session);
             sheet.clear();
-            sheet.setTitle('旧名迁移与批量找回', session.preset);
+            sheet.setTitle('找回丢失的分组', session.preset);
             const sources = trace.sources.filter(source => source.free.length || canCopy(source));
             sources.sort((a, b) => {
                 const priority = source => renameHint?.target === session.preset && renameHint.source === source.preset ? 3 : source.live ? 2 : source.backupKey ? 1 : 0;
@@ -1561,7 +1561,7 @@ export function createGroupMemory(options) {
             }
             const actions = sheet.section('其他操作');
             sheet.item(actions, '逐条排查与找回', 'fa-magnifying-glass', safe(display), { arrow: true });
-            sheet.item(actions, '返回记忆管理', 'fa-arrow-left', safe(() => open(sheet)));
+            sheet.item(actions, '返回备份与恢复', 'fa-arrow-left', safe(() => open(sheet)));
         }
 
         function targetLabel(group) {
@@ -1608,7 +1608,7 @@ export function createGroupMemory(options) {
             if (!active(sheet, ticket)) return;
             verify(session);
             sheet.clear();
-            sheet.setTitle('分组归属排查与找回', session.preset);
+            sheet.setTitle('高级排查', session.preset);
             const withHistory = traceRows.filter(row => row.references.length);
             const broken = traceRows.filter(row => row.broken);
             const explicit = traceRows.filter(row => row.explicit && row.target === null);
@@ -1646,7 +1646,7 @@ export function createGroupMemory(options) {
             note(sheet, '这里只读列出独立条目及相同标识的历史归属。相同标识不代表一定是同一用途，请核对后自行选择目标分组。不会自动移动任何条目。');
 
             const batchSection = sheet.section();
-            sheet.item(batchSection, '旧名迁移与批量找回', 'fa-folder-tree', safe(() => {
+            sheet.item(batchSection, '找回丢失的分组', 'fa-folder-tree', safe(() => {
                 if (selected.size && !window.confirm('切换到批量找回会清空本次尚未保存的单条选择，确定继续？')) return;
                 selected.clear();
                 showSources();
@@ -1667,7 +1667,7 @@ export function createGroupMemory(options) {
 
             if (!traceRows.length) {
                 note(sheet, '当前没有独立条目。');
-                sheet.item(sheet.section(), '返回记忆管理', 'fa-arrow-left', safe(() => open(sheet)));
+                sheet.item(sheet.section(), '返回备份与恢复', 'fa-arrow-left', safe(() => open(sheet)));
                 return;
             }
 
@@ -1962,7 +1962,7 @@ export function createGroupMemory(options) {
         function overview() {
             verify(session);
             sheet.clear();
-            sheet.setTitle('继承分组记忆', source.preset + ' → ' + session.preset);
+            sheet.setTitle('复制分组', source.preset + ' → ' + session.preset);
             const amount = kind => results.filter(item => item.kind === kind).length;
             const matched = results.filter(item => item.target).length;
             stats(sheet, [
@@ -1979,14 +1979,14 @@ export function createGroupMemory(options) {
             const reviewSection = sheet.section('匹配检查');
             sheet.item(reviewSection, `待确认条目 · ${amount('pending')}`, 'fa-code-compare', safe(() => review(true)), { arrow: true });
             sheet.item(reviewSection, '查看全部匹配关系', 'fa-list-check', safe(() => review(false)), { arrow: true });
-            const settings = sheet.section('继承选项');
-            toggle(settings, '仅整理新版独立条目', config.freeOnly, value => { config.freeOnly = value; });
-            toggle(settings, '继承来源分组开关', config.switches, value => { config.switches = value; });
-            toggle(settings, '继承来源折叠状态', config.folds, value => { config.folds = value; });
-            note(sheet, '默认智能合并：已匹配成员移动至来源分组，未匹配条目保留现有归属。仅整理独立条目时，不会移动新版已有分组成员。');
-            note(sheet, '未开启继承分组开关时，新建的继承分组默认开启。原来位于关闭分组中的条目可能重新参与生成，下一步会显示数量。');
-            note(sheet, '只继承来源分组中的成员。待确认和跳过的条目不会被移动，旧版独立条目不强制改变新版归属。');
-            footer(sheet, '返回', () => open(sheet), '查看继承预览', preview);
+            const settings = sheet.section('复制选项');
+            toggle(settings, '只整理尚未分组的条目', config.freeOnly, value => { config.freeOnly = value; });
+            toggle(settings, '同时复制分组开关', config.switches, value => { config.switches = value; });
+            toggle(settings, '同时复制折叠状态', config.folds, value => { config.folds = value; });
+            note(sheet, '只复制分组关系，不替换提示词正文。匹配成功的条目会移入对应分组，未匹配条目保持原样。');
+            note(sheet, '不复制开关时，新分组默认开启。可能影响生成的条目会在下一步提示。');
+            note(sheet, '待确认、已跳过及来源中的独立条目不会被强制移动。');
+            footer(sheet, '返回', () => open(sheet), '查看复制预览', preview);
         }
 
         function review(pendingOnly) {
@@ -2016,7 +2016,7 @@ export function createGroupMemory(options) {
             }
             input.addEventListener('input', render);
             render();
-            sheet.item(sheet.section(), '返回继承选项', 'fa-arrow-left', safe(overview));
+            sheet.item(sheet.section(), '返回复制选项', 'fa-arrow-left', safe(overview));
         }
 
         function compare(result, pendingOnly) {
@@ -2085,10 +2085,10 @@ export function createGroupMemory(options) {
             const result = plan(session, source, results, config);
             assert(result.amount, '当前没有可继承的成员，请检查匹配或继承选项');
             sheet.clear();
-            sheet.setTitle('继承预览', session.preset);
+            sheet.setTitle('复制预览', session.preset);
             stats(sheet, [
-                ['将继承的成员', result.amount],
-                ['新建继承分组', result.created],
+                ['将复制归属的成员', result.amount],
+                ['新建分组', result.created],
                 ['从现有分组移动', result.moved],
                 ['跳过已有分组成员', result.skipped],
                 ['原分组变空并隐藏', result.hidden],
@@ -2101,12 +2101,12 @@ export function createGroupMemory(options) {
             if (result.changedGeneration) note(sheet, '有 ' + result.changedGeneration + ' 条已开启提示词可能因分组开关发生变化而改变生成参与状态，请确认。');
             note(sheet, '仅修改当前预设的 Folio 本地分组。保留新版提示词正文、条目开关和酒馆原生排列。原分组无人时只隐藏，不删除提示词。');
             note(sheet, '同名且仍有其他成员的分组将使用“继承”后缀区分。确认后会替换此预设最近一次撤销记录。');
-            footer(sheet, '返回修改', overview, '确认继承', () => {
+            footer(sheet, '返回修改', overview, '确认复制', () => {
                 const latest = verify(session);
                 const checked = plan(latest, source, results, config);
                 assert(equal(checked.state, result.state), '继承预览已变化，请重新确认');
-                if (!window.confirm(`确定向「${session.preset}」继承 ${result.created} 个分组、${result.amount} 条成员？\n\n不会修改原生提示词正文或排列。`)) return;
-                commit(session, result.state, '继承分组');
+                if (!window.confirm(`确定向「${session.preset}」复制 ${result.created} 个分组、${result.amount} 条成员的归属？\n\n不会修改原生提示词正文或排列。`)) return;
+                commit(session, result.state, '复制分组');
             });
         }
 
@@ -2117,7 +2117,7 @@ export function createGroupMemory(options) {
         verify(session);
         validateMemory(source);
         sheet.clear();
-        sheet.setTitle('历史分组记忆', source.preset);
+        sheet.setTitle('分组备份', source.preset);
         stats(sheet, [
             ['保存时间', new Date(source.time).toLocaleString()],
             ['分组', source.groups.length],
@@ -2127,20 +2127,20 @@ export function createGroupMemory(options) {
         const names = new Map(source.prompts.map(item => [item.id, item.name]));
         showGroups(sheet, source.groups.map(group => ({ ...group, names: group.members.map(id => names.get(id)) })), '查看历史分组');
         const section = sheet.section();
-        sheet.item(section, '继承到当前预设', 'fa-code-branch', safe(() => inherit(sheet, session, source)), { arrow: true, disabled: !source.groups.length });
-        sheet.item(section, '删除这份历史记忆', 'fa-trash-can', safe(async () => {
-            if (!window.confirm('确定删除「' + source.preset + '」的历史记忆？\n\n仅删除记忆库中的快照，不影响当前预设和已有分组。删除后无法撤销。')) return;
+        sheet.item(section, '复制到当前预设', 'fa-copy', safe(() => inherit(sheet, session, source)), { arrow: true, disabled: !source.groups.length });
+        sheet.item(section, '删除这份本地备份', 'fa-trash-can', safe(async () => {
+            if (!window.confirm('确定删除「' + source.preset + '」的本地备份？\n\n仅删除这份备份，不影响当前预设和已有分组。删除后无法撤销。')) return;
             verify(session);
             autoRevision++;
             window.clearTimeout(timer);
             if (source.preset === session.preset) pausedPreset = session.preset;
             await removeMemory(source.preset, source.token);
             if (!disposed && sheet.overlay.isConnected) {
-                notify('已删除历史记忆');
+                notify('已删除本地备份');
                 await open(sheet);
             }
         }), { danger: true });
-        sheet.item(sheet.section(), '返回记忆管理', 'fa-arrow-left', safe(() => open(sheet)));
+        sheet.item(sheet.section(), '返回备份与恢复', 'fa-arrow-left', safe(() => open(sheet)));
     }
 
     async function open(sheet) {
@@ -2149,14 +2149,15 @@ export function createGroupMemory(options) {
             const session = capture();
             const ticket = ++revision;
             sheet.clear();
-            sheet.setTitle('分组记忆管理', session.preset);
-            const current = sheet.section('当前预设');
-            sheet.item(current, '保存当前分组记忆', 'fa-bookmark', safe(async () => {
+            sheet.setTitle('备份与恢复', session.preset);
+            note(sheet, '分组和折叠状态会自动保存，无需开启自动备份。');
+            const current = sheet.section();
+            sheet.item(current, '备份当前分组', 'fa-bookmark', safe(async () => {
                 const old = await getMemory(session.preset);
                 if (!active(sheet, ticket)) return;
                 verify(session);
-                const message = old ? '将覆盖此名称已有的历史记忆。' : '将在当前浏览器中保存一份记忆。';
-                if (!window.confirm(`保存「${session.preset}」的分组记忆？\n\n${message}\n包含 ${session.groups.length} 个分组、${session.prompts.length} 条提示词及正文。`)) return;
+                const message = old ? '将覆盖此名称已有的本地备份。' : '将在当前浏览器中保存一份本地备份。';
+                if (!window.confirm(`备份「${session.preset}」的分组？\n\n${message}\n包含 ${session.groups.length} 个分组、${session.prompts.length} 条提示词及正文。`)) return;
                 const latest = verify(session);
                 autoRevision++;
                 window.clearTimeout(timer);
@@ -2170,13 +2171,13 @@ export function createGroupMemory(options) {
                 previousAuto = latest.signature;
                 pausedPreset = '';
                 if (active(sheet, ticket)) {
-                    notify('分组记忆已保存');
+                    notify('当前分组已备份');
                     await open(sheet);
                 }
             }));
-            toggle(current, '自动更新记忆', autoEnabled(), value => {
+            toggle(current, '自动备份', autoEnabled(), value => {
                 verify(session);
-                if (value && !window.confirm('开启后，Folio 会在预设同步或分组变化后自动保存含正文的本地记忆。\n\n同名预设只保留最新快照，重新导入同名预设时也可能覆盖旧快照。确定开启？')) return false;
+                if (value && !window.confirm('开启自动备份？\n\n有分组的预设会自动备份到当前浏览器，包含提示词正文。\n\n同名预设只保留最新一份备份，重新导入同名预设也可能覆盖旧备份。\n\n日常分组和折叠状态无需开启此功能也会保存。')) return false;
                 localStorage.setItem(AUTO, String(value));
                 autoRevision++;
                 window.clearTimeout(timer);
@@ -2185,11 +2186,22 @@ export function createGroupMemory(options) {
                 if (value) remember();
                 return true;
             });
-            note(sheet, '每个预设名称保留一份最新记忆，包含提示词正文。仅在当前浏览器储存，不调用 AI。自动更新默认关闭，开启后只自动记录有分组的预设。');
-            if (pausedPreset === session.preset && autoEnabled()) note(sheet, '当前预设暂缓自动更新，避免覆盖恢复前的历史记忆。手动保存或切换预设后恢复。');
-            const traceSection = sheet.section('分组归属');
-            if (renameHint?.target === session.preset && !session.exists) traceSection.appendChild(node('div', 'fp-note', '发现疑似旧名称：' + renameHint.source + '。请核对后决定是否复制个人配置。'));
-            sheet.item(traceSection, '旧名迁移与批量找回', 'fa-folder-tree', safe(() => tracePage(sheet, session, true)), { arrow: true });
+            note(sheet, '备份包含提示词正文，仅存于当前浏览器。同名预设只保留最新一份。自动备份默认关闭，只记录有分组的预设。');
+            if (pausedPreset === session.preset && autoEnabled()) note(sheet, '当前预设已暂缓自动备份，避免覆盖恢复前的记录。手动备份或切换预设后恢复。');
+            const history = sheet.section('本地备份');
+            const loading = node('div', 'fp-note', '正在读取本地备份……');
+            history.appendChild(loading);
+
+            const recovery = sheet.section();
+            const advanced = node('details', 'fp-details fp-advanced fm-advanced-tools');
+            advanced.appendChild(node('summary', '', '高级恢复工具'));
+            const advancedBody = node('div', 'fp-advanced-body');
+            advanced.appendChild(advancedBody);
+            sheet.body.appendChild(advanced);
+            const traceSection = node('div', 'fo-section');
+            advancedBody.appendChild(traceSection);
+            if (renameHint?.target === session.preset && !session.exists) recovery.appendChild(node('div', 'fp-note', '发现疑似旧名称：' + renameHint.source + '。可通过下方找回功能核对。'));
+            sheet.item(recovery, '找回丢失的分组', 'fa-folder-tree', safe(() => tracePage(sheet, session, true)), { arrow: true });
             const recentRepair = repairBackup(session);
             if (recentRepair) {
                 const allowed = canUndo(session, recentRepair);
@@ -2202,36 +2214,62 @@ export function createGroupMemory(options) {
                 }), { disabled: !allowed });
                 if (!allowed) traceSection.appendChild(node('div', 'fp-note', '当前分组配置已变化，暂时不能安全撤销最近一次找回。'));
             }
-            sheet.item(traceSection, '分组归属排查与找回', 'fa-magnifying-glass', safe(() => tracePage(sheet, session)), { arrow: true });
-            const history = sheet.section('历史记忆');
-            const loading = node('div', 'fp-note', '正在读取记忆库……');
-            history.appendChild(loading);
-            const actions = sheet.section('恢复与撤销');
+            sheet.item(traceSection, '高级排查', 'fa-magnifying-glass', safe(() => tracePage(sheet, session)), { arrow: true });
+            const actions = node('div', 'fo-section');
+            advancedBody.appendChild(actions);
             sheet.item(actions, '恢复预设原始分组', 'fa-rotate-left', safe(() => recoveryPage(sheet, session)), { arrow: true });
             const backup = undoData(session);
             const undoAvailable = canUndo(session, backup);
             sheet.item(actions, '撤销上次分组操作', 'fa-clock-rotate-left', safe(() => undoPage(sheet, session, backup)), { arrow: true, disabled: !undoAvailable });
-            if (session.undoRaw && !undoAvailable) note(sheet, '存在历史撤销记录，但当前排列或分组已变化，暂不允许直接撤销。');
+            if (session.undoRaw && !undoAvailable) actions.appendChild(node('div', 'fp-note', '当前排列或分组已变化，暂时不能直接撤销上次操作。'));
             sheet.item(sheet.section(), '关闭', 'fa-xmark', closeMenu);
             try {
                 const memories = await listMemories();
                 if (!active(sheet, ticket) || !history.isConnected) return;
                 loading.remove();
-                if (!memories.length) history.appendChild(node('div', 'fp-note', '暂无历史记忆。先切换到旧版预设，保存分组记忆，再切换到新版预设进行继承。'));
-                for (const item of memories) {
-                    const row = button('fm-history-row', '');
-                    const info = node('span', 'fm-history-info');
-                    info.append(node('strong', '', item.preset), node('small', '', `${item.groups} 组 · ${item.prompts} 条 · ${new Date(item.time).toLocaleDateString()}`));
-                    row.append(info, node('span', 'fa-solid fa-chevron-right'));
-                    row.addEventListener('click', safe(async () => {
-                        verify(session);
-                        const source = await getMemory(item.preset);
-                        if (!active(sheet, ticket) || !row.isConnected) return;
-                        assert(source && source.token === item.token, '历史记忆已经变化，请重新打开');
-                        memoryPage(sheet, session, source);
-                    }));
-                    history.appendChild(row);
-                }
+                const openBackups = (onlyOthers = false) => {
+                    verify(session);
+                    const available = memories.filter(item => !onlyOthers || item.preset !== session.preset);
+                    sheet.clear();
+                    sheet.setTitle(onlyOthers ? '从其他预设复制分组' : '本地备份', session.preset);
+                    const search = node('input', 'fm-search');
+                    search.type = 'search';
+                    search.placeholder = '搜索预设名称';
+                    search.setAttribute('aria-label', '搜索本地备份');
+                    sheet.body.appendChild(search);
+                    const results = sheet.section();
+                    function renderBackups() {
+                        results.replaceChildren();
+                        const word = search.value.trim().toLowerCase();
+                        const visible = available.filter(item => item.preset.toLowerCase().includes(word));
+                        if (!visible.length) {
+                            results.appendChild(node('div', 'fp-note', word ? '没有找到相关备份' : onlyOthers ? '还没有其他预设的备份。请先切换到来源预设，点击「备份当前分组」。' : '暂无本地备份。'));
+                        }
+                        for (const item of visible) {
+                            const row = button('fm-history-row', '');
+                            const info = node('span', 'fm-history-info');
+                            const label = item.preset === session.preset ? item.preset + ' · 当前预设' : item.preset;
+                            info.append(node('strong', '', label), node('small', '', `${item.groups} 组 · ${item.prompts} 条 · ${new Date(item.time).toLocaleDateString()}`));
+                            row.append(info, node('span', 'fa-solid fa-chevron-right'));
+                            row.addEventListener('click', safe(async () => {
+                                verify(session);
+                                const source = await getMemory(item.preset);
+                                if (!active(sheet, ticket) || !row.isConnected) return;
+                                assert(source && source.token === item.token, '备份已经变化，请重新打开');
+                                if (onlyOthers) inherit(sheet, session, source);
+                                else memoryPage(sheet, session, source);
+                            }));
+                            results.appendChild(row);
+                        }
+                    }
+                    search.addEventListener('input', renderBackups);
+                    renderBackups();
+                    sheet.item(sheet.section(), '返回备份与恢复', 'fa-arrow-left', safe(() => open(sheet)));
+                };
+                const others = memories.filter(item => item.preset !== session.preset);
+                sheet.item(history, `查看本地备份 · ${memories.length}`, 'fa-box-archive', safe(() => openBackups(false)), { arrow: true });
+                sheet.item(history, '从其他预设复制分组', 'fa-copy', safe(() => openBackups(true)), { arrow: true });
+                if (!others.length && !memories.length) history.appendChild(node('div', 'fp-note', '还没有备份。点击上方「备份当前分组」即可保存。'));
             } catch (error) {
                 if (active(sheet, ticket)) loading.textContent = '记忆库读取失败：' + error.message + '。原始分组恢复仍可使用。';
             }

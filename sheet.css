@@ -1,7 +1,7 @@
 /* 统一操作面板 */
 
 #folio-preset-root .fo-overlay {
-    --fo-radius: 16px;
+    --fo-radius: 0px;
     --fo-blur: 32px;
     --fo-height: 82dvh;
     --fo-padding: 19px;
@@ -1212,6 +1212,46 @@
     #folio-preset-root .fm-match-info strong {
         font-size: 13.5px;
     }
+}
+
+#folio-preset-root .fo-body > .fp-advanced > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    min-height: 48px;
+    padding: 12px 0;
+    list-style: none;
+    font-size: 13px;
+    font-weight: 450;
+    opacity: .68;
+}
+
+#folio-preset-root .fo-body > .fp-advanced > summary::-webkit-details-marker {
+    display: none;
+}
+
+#folio-preset-root .fo-body > .fp-advanced > summary::after {
+    content: '';
+    display: block;
+    flex: 0 0 7px;
+    width: 7px;
+    height: 7px;
+    margin-right: 4px;
+    border-bottom: 1.4px solid currentColor;
+    border-right: 1.4px solid currentColor;
+    transform: rotate(-45deg);
+    transition: transform .18s ease;
+    opacity: .65;
+}
+
+#folio-preset-root .fo-body > .fp-advanced[open] > summary::after {
+    transform: rotate(45deg);
+}
+
+#folio-preset-root .fo-body > .fm-advanced-tools .fo-section {
+    padding-top: 3px;
+    padding-bottom: 3px;
 }
 
 /* 动画 */

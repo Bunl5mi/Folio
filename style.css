@@ -766,7 +766,7 @@
     border: 0;
     border-radius: 0;
     box-shadow: none;
-    font-size: 14px;
+    font-size: 16px;
     font-weight: 500;
     cursor: pointer;
     text-overflow: ellipsis;
@@ -1702,34 +1702,99 @@
 #folio-preset-root .folio-toolbar {
     display: flex;
     align-items: center;
-    gap: 12px;
-    min-height: 54px;
+    gap: 9px;
+    min-height: 58px;
     width: 100%;
-    padding: 4px 7px;
+    padding: 3px 7px;
 }
 
 #folio-preset-root .folio-toolbar-title {
-    flex: 1;
+    flex: 1 1 auto;
     min-width: 0;
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     justify-content: center;
-    gap: 2px;
+    gap: 1px;
 }
 
-#folio-preset-root .folio-toolbar-title strong {
-    font-size: 16px;
-    line-height: 1.3;
-    font-weight: 600;
-    letter-spacing: -.35px;
+#folio-preset-root .folio-toolbar .folio-brand-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex: 0 0 36px;
+    width: min(100%, 76px);
+    min-width: 0;
+    min-height: 36px;
+    height: 36px;
+    padding: 0;
+    margin: 0;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+    touch-action: manipulation;
+}
+
+#folio-preset-root .folio-brand-image {
+    display: block;
+    width: auto;
+    height: 36px;
+    max-width: 100%;
+    max-height: 36px;
+    object-fit: contain;
+    object-position: left center;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-brand-default {
+    display: block;
+    width: 29px;
+    height: 29px;
+    margin-left: 1px;
+    color: inherit;
+    opacity: .8;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-icon-preview {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    height: 105px;
+    margin: 3px 0 12px;
+}
+
+#folio-preset-root .folio-icon-preview img,
+#folio-preset-root .folio-icon-preview svg {
+    display: block;
+    width: auto;
+    height: 82px;
+    max-width: 100%;
+    object-fit: contain;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: transparent;
 }
 
 #folio-preset-root .folio-summary {
-    font-size: 10px;
+    display: block;
+    max-width: 100%;
+    font-size: 10.5px;
     font-weight: 400;
-    line-height: 1.5;
-    opacity: .48;
+    line-height: 1.45;
+    letter-spacing: 0;
+    opacity: .57;
     font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
 }
 
 #folio-preset-root .folio-toolbar button {
@@ -2866,7 +2931,24 @@ transform-origin: center;
     }
 
     #folio-preset-root .folio-toolbar {
-        gap: 9px;
+        gap: 6px;
+        padding-left: 5px;
+        padding-right: 5px;
+    }
+
+    #folio-preset-root .folio-summary {
+        font-size: 10px;
+    }
+
+    #folio-preset-root .folio-toolbar .folio-brand-button {
+        height: 34px;
+        min-height: 34px;
+        flex-basis: 34px;
+    }
+
+    #folio-preset-root .folio-brand-image {
+        height: 34px;
+        max-height: 34px;
     }
 
     #folio-preset-root .folio-toolbar button {

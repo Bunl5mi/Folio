@@ -1,5 +1,6 @@
 import { createSelection } from './selection.js';
 import { openSheet } from './sheet.js';
+import { groupTotal } from './token-counter.js';
 
 const KEY = 'ruru_folio_personal_v2';
 
@@ -394,30 +395,8 @@ function open(button, header, group, preset) {
         item => item.enabled
     );
 
-    let amount = 0;
-    let unknown = false;
-
-    for (const prompt of enabled) {
-        const value = String(
-            prompt.tokens ?? ''
-        ).replace(/[,，\s]/g, '');
-
-        if (/^\d+$/.test(value)) {
-            amount += Number(value);
-        } else {
-            unknown = true;
-        }
-    }
-
-    const tokenText = unknown
-        ? amount
-            ? `${amount}+ Tokens`
-            : 'Tokens 暂未获取'
-        : `${amount} Tokens`;
-
-    const subtitle =
-        `${enabled.length}/${group.children.length} 条` +
-        ` · ${tokenText}`;
+    const result = groupTotal(preset, group, groupEnabled);
+    const subtitle = `${enabled.length}/${group.children.length} 条 · ${result.text} T`;
 
     const sheet = openSheet({
         host,
@@ -434,6 +413,8 @@ function open(button, header, group, preset) {
             }
         }
     });
+
+    sheet.panel.dataset.folioTokenGroup = group.id;
 
     const menu = sheet.body;
 
@@ -582,6 +563,7 @@ function open(button, header, group, preset) {
                 return;
             }
 
+            delete sheet.panel.dataset.folioTokenGroup;
             sheet.setTitle(
                 '解散分组',
                 group.name

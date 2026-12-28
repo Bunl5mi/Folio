@@ -30,7 +30,7 @@
     display: block;
     width: 100%;
     min-width: 0;
-    margin: 4px 0 10px;
+    margin: 3px 0 9px;
     padding: 0;
     border-top: .5px solid var(--fl-line);
     border-bottom: .5px solid var(--fl-line);
@@ -82,21 +82,81 @@
 #folio-preset-root .fl-header {
     display: flex;
     align-items: center;
-    gap: 3px;
     width: 100%;
     min-height: 46px;
-    padding: 0 9px 0 13px;
+    padding: 0 13px;
 }
 
 #folio-preset-root .folio-library .fl-heading {
     flex: 1;
+    width: 100%;
     justify-content: flex-start;
-    gap: 8px;
+    gap: 9px;
     min-width: 0;
     min-height: 46px;
-    font-weight: 550;
-    font-size: 14px;
+    padding: 0;
+    font-weight: 500;
+    font-size: 13.5px;
     text-align: left;
+}
+
+#folio-preset-root .fl-heading > .fa-chevron-right {
+    margin-left: auto;
+    margin-right: 3px;
+    font-size: 10px;
+    opacity: .43;
+}
+
+#folio-preset-root .fl-heading > .fl-count {
+    margin-left: -5px;
+    font-size: 11px;
+    opacity: .45;
+}
+
+#folio-preset-root .fl-drawer-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    padding: 0 8px 8px;
+}
+
+#folio-preset-root .folio-library .fl-drawer-actions .fl-drawer-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 0%;
+    width: auto;
+    min-width: 0;
+    min-height: 43px;
+    height: auto;
+    padding: 7px 3px;
+    gap: 6px;
+    background: var(--fl-soft);
+    color: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    white-space: nowrap;
+    opacity: .85;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+#folio-preset-root .fl-drawer-action > svg {
+    display: block;
+    flex: 0 0 15px;
+    width: 15px;
+    height: 15px;
+    opacity: .7;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-library .fl-drawer-actions .fl-drawer-action:active {
+    opacity: .48;
+    background: var(--fl-active);
 }
 
 #folio-preset-root .fl-title {
@@ -508,7 +568,7 @@
 @media (max-width: 390px) {
     #folio-preset-root .fl-header {
         padding-left: 10px;
-        padding-right: 6px;
+        padding-right: 10px;
     }
 
     #folio-preset-root .fl-sheet {

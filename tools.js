@@ -1,10 +1,11 @@
-import { createLibrary } from './library.js';
+import { createLibrary } from './library.js?layout=drawer-1';
+import { groupTotal, summaryText } from './token-counter.js';
 import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
 import { createNativeTools } from './native.js';
 import { createPresetTransfer } from './preset-transfer.js';
-import { createGroupMemory } from './group-memory.js';
+import { createGroupMemory } from './group-memory.js?layout=simple-backup-1';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -354,7 +355,9 @@ const searchModule = createSearch({
     }
 
     function mountNativeSection(sheet) {
-        const section = sheet.section('提示词管理');
+        sheet.clear();
+        sheet.setTitle('原生管理', getPreset());
+        const section = sheet.section();
 
         sheet.item(
             section,
@@ -983,26 +986,9 @@ function updateGroupTokens(group, bar) {
 
     if (!group || !bar) return;
 
-    let amount = 0;
-    let unknown = 0;
-    let enabled = 0;
-
-    for (const prompt of group.children) {
-        if (!prompt.enabled) continue;
-
-        enabled++;
-
-        const value = String(
-            prompt.tokens ?? ''
-        ).replace(/[,，\s]/g, '');
-
-        if (!/^\d+$/.test(value)) {
-            unknown++;
-            continue;
-        }
-
-        amount += Number(value);
-    }
+    const model = getModel();
+    const result = groupTotal(model?.preset || getPreset(), group, groupEnabled);
+    const enabled = group.children.filter(item => item.enabled).length;
 
     const count = bar.querySelector(
         '.folio-group-count'
@@ -1048,18 +1034,18 @@ function updateGroupTokens(group, bar) {
         '.folio-group-tokens'
     );
 
-    count.textContent =
-        `${enabled}/${group.children.length}`;
+    const countText = `${enabled}/${group.children.length}`;
+    if (count.textContent !== countText) count.textContent = countText;
 
-    token.textContent = unknown
-        ? amount
-            ? `${amount}+T`
-            : '—'
-        : `${amount}T`;
-
-    meta.title = unknown
-        ? `已开启 ${enabled} 条，已统计 ${amount} Tokens，另有 ${unknown} 条暂未获取`
-        : `已开启 ${enabled} 条，合计 ${amount} Tokens`;
+    const value = result.text === '…' || result.text === '—'
+        ? result.text
+        : `${result.text}T`;
+    if (token.textContent !== value) token.textContent = value;
+    meta.title = result.pending
+        ? '正在计算提示词正文 Token'
+        : result.unknown
+            ? '部分正文暂时无法获得可靠的 Token 数量'
+            : `计入 ${result.included} 条普通正文，合计 ${result.amount} Tokens`;
 }
 
 
@@ -1308,67 +1294,47 @@ function updateGroupTokens(group, bar) {
         event.stopPropagation();
 
         const model = getModel();
-
         if (!valid(model)) {
             notify('请等待预设同步完成');
             return;
         }
 
-        const subtitle =
-            `${model.promptCount} 条 · ` +
-            `${model.groups.length} 组 · ` +
-            `${model.independentCount} 独立`;
-
         const sheet = openToolbarSheet(
             moreButton,
-            'Folio 管理',
-            subtitle
+            '更多操作',
+            summaryText(model, groupEnabled)
         );
+        sheet.panel.dataset.folioTotal = 'true';
 
-        const transfer = sheet.section('完整预设');
+        function run(action) {
+            if (!valid(model)) {
+                closeMenu();
+                notify('预设已变化，请重新打开');
+                return;
+            }
+            delete sheet.panel.dataset.folioTotal;
+            action();
+        }
 
-        sheet.item(
-            transfer,
-            '导出预设',
-            'fa-file-export',
-            () => presetTransfer.open(sheet, 'export'),
-            { arrow: true }
-        );
-
-        sheet.item(
-            transfer,
-            '检查预设文件',
-            'fa-file-circle-check',
-            () => presetTransfer.open(sheet, 'inspect'),
-            { arrow: true }
-        );
-
-        sheet.item(
-            transfer,
-            '从完整预设恢复分组',
-            'fa-folder-open',
-            () => presetTransfer.open(sheet, 'restore'),
-            { arrow: true }
-        );
-
-        const memorySection = sheet.section('分组记忆');
-
-        sheet.item(
-            memorySection,
-            '分组记忆管理',
-            'fa-clock-rotate-left',
-            () => groupMemory.open(sheet),
-            { arrow: true }
-        );
-
-        mountNativeSection(sheet);
+        const main = sheet.section();
+        sheet.item(main, '导出预设', 'fa-file-export', () => run(() => presetTransfer.open(sheet, 'export')), { arrow: true });
+        sheet.item(main, '备份与恢复', 'fa-clock-rotate-left', () => run(() => groupMemory.open(sheet)), { arrow: true });
+        sheet.item(main, '原生管理', 'fa-sliders', () => run(() => mountNativeSection(sheet)), { arrow: true });
 
         const advanced = create('details', 'fp-details fp-advanced');
-        const summary = create('summary', '', '高级选项');
+        const advancedTitle = create('summary', '', '高级工具');
         const backup = create('div', 'fp-advanced-body');
-
-        advanced.append(summary, backup);
+        advanced.append(advancedTitle, backup);
         sheet.body.appendChild(advanced);
+
+        sheet.item(backup, '重新计算正文 Token', 'fa-rotate-right', () => {
+            if (!valid(model)) return;
+            closeMenu();
+            options.recalculateTokens?.();
+            notify('正在重新计算预设正文 Token');
+        });
+        sheet.item(backup, '检查预设文件', 'fa-file-circle-check', () => run(() => presetTransfer.open(sheet, 'inspect')), { arrow: true });
+        sheet.item(backup, '从完整预设恢复分组', 'fa-folder-open', () => run(() => presetTransfer.open(sheet, 'restore')), { arrow: true });
 
         sheet.item(
             backup,
@@ -1383,6 +1349,7 @@ function updateGroupTokens(group, bar) {
             'fa-file-import',
             () => {
                 nativeTools.restore();
+                delete sheet.panel.dataset.folioTotal;
 
                 sheet.setTitle(
                     '导入个人分组',

@@ -148,7 +148,7 @@ export function createLibrary(options) {
     stylesheet.rel = 'stylesheet';
 
     stylesheet.href = new URL(
-        './library.css',
+        './library.css?layout=drawer-1',
         import.meta.url
     ).href;
 
@@ -186,10 +186,10 @@ export function createLibrary(options) {
     );
 
     heading.append(
-        arrow,
         icon('fa-bookmark', true),
         title,
-        count
+        count,
+        arrow
     );
 
     const searchButton = button(
@@ -210,12 +210,33 @@ export function createLibrary(options) {
         '收藏库管理'
     );
 
-    header.append(
-        heading,
-        searchButton,
-        plus,
-        more
-    );
+    const actions = create('div', 'fl-drawer-actions');
+    actions.hidden = true;
+
+    function drawerAction(control, label, path) {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('fill', 'none');
+        svg.setAttribute('stroke', 'currentColor');
+        svg.setAttribute('stroke-width', '1.6');
+        svg.setAttribute('stroke-linecap', 'round');
+        svg.setAttribute('stroke-linejoin', 'round');
+        svg.setAttribute('aria-hidden', 'true');
+        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        shape.setAttribute('d', path);
+        svg.appendChild(shape);
+        control.classList.add('fl-drawer-action');
+        control.setAttribute('aria-label', label);
+        control.title = label;
+        control.replaceChildren(svg, create('span', '', label));
+        actions.appendChild(control);
+    }
+
+    drawerAction(searchButton, '搜索收藏', 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0ZM15.5 15.5 21 21');
+    drawerAction(plus, '添加收藏', 'M12 4v16M4 12h16');
+    drawerAction(more, '管理', 'M5 12h.2M12 12h.2M19 12h.2');
+    more.querySelector('svg').setAttribute('stroke-width', '3');
+    header.appendChild(heading);
 
     const searchBox = create(
         'div',
@@ -246,7 +267,7 @@ export function createLibrary(options) {
         'fl-list'
     );
 
-    root.append(header, searchBox, list);
+    root.append(header, actions, searchBox, list);
 
     itemsArea.before(root);
 
@@ -988,7 +1009,7 @@ row.append(name, edit, menu, insert);
             return;
         }
 
-        count.textContent = `［${data.items.length}］`;
+        count.textContent = `[${data.items.length}]`;
 
         heading.setAttribute(
             'aria-expanded',
@@ -1001,6 +1022,9 @@ row.append(name, edit, menu, insert);
         );
 
         list.hidden = !expanded;
+        actions.hidden = !expanded;
+        root.classList.toggle('fl-expanded', expanded);
+        if (!expanded) searchBox.hidden = true;
 
         list.replaceChildren();
 

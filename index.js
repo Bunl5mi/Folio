@@ -296,8 +296,14 @@ let pendingRefresh = false;
     host.innerHTML = `
         <div class="folio-toolbar">
             <div class="folio-toolbar-title">
-                <strong>Folio</strong>
-                <span class="folio-summary">
+                <button type="button" class="folio-brand-button" aria-label="自定义 Folio 图标" aria-haspopup="dialog">
+                    <img class="folio-brand-image" alt="Folio" hidden>
+                    <svg class="folio-brand-default" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M16 8.5C12 5.8 7.8 5.5 3.5 6.5V25C8 24 12 24.2 16 27C20 24.2 24 24 28.5 25V6.5C24.2 5.5 20 5.8 16 8.5Z"/>
+                        <path d="M16 8.5V27M8 11L12 12M8 15L12 16M20 12L24 11M20 16L24 15"/>
+                    </svg>
+                </button>
+                <span class="folio-summary" title="当前已开启的普通预设正文 Token，不含聊天历史、世界书及动态内容">
                     正在读取预设
                 </span>
             </div>
@@ -788,6 +794,7 @@ function showProtectedView() {
 
         window.clearTimeout(recoveryTimer);
         recoveryTimer = 0;
+        tokenCounter?.reset();
         current = null;
         lastSignature = '';
         recoverySnapshot = snapshot;
@@ -1187,9 +1194,8 @@ async function togglePrompt(
 
         updatePromptDisplay(row, prompt);
 
-updateGroupCount(group);
-
-tools?.refreshTokens();
+        updateGroupCount(group);
+        refreshTokenDisplay(current);
 
 
         lastSignature = JSON.stringify(current);
@@ -1632,6 +1638,7 @@ toggle.addEventListener('click', event => {
         );
 
         refreshGroupSwitch();
+        refreshTokenDisplay(current);
         tools?.rememberGroups();
 
         setWarning('');
@@ -1734,10 +1741,9 @@ tools?.updateGroupTokens(group, bar);
 
         itemsArea.replaceChildren(fragment);
 
-        summary.textContent =
-            `${current.promptCount} 条 · ` +
-            `${current.groups.length} 组 · ` +
-            `${current.independentCount} 独立`;
+        summary.textContent = tokenModule
+            ? tokenModule.summaryText(current, groupIsEnabled)
+            : `${current.promptCount} 条 · ${current.groups.length} 组 · … T`;
 
         refreshFoldButton();
 
@@ -2008,7 +2014,16 @@ function sync(ticket, attempt = 0) {
             showPreview();
         }
 
-        tools?.refreshTokens();
+        if (tokenCounter) {
+            try {
+                tokenCounter.sync(current);
+            } catch (error) {
+                console.warn('[Folio] 统计更新失败', error);
+                summary.textContent = `${current.promptCount} 条 · ${current.groups.length} 组 · — T`;
+            }
+        } else {
+            tools?.refreshTokens();
+        }
         tools?.rememberGroups();
 
     } catch (error) {
@@ -2068,6 +2083,8 @@ function sync(ticket, attempt = 0) {
 
     function resetPreset() {
     if (destroyed) return;
+    tokenCounter?.reset();
+    brandIcon?.close();
     closeNativeInspect(false);
     clearRecovery();
 
@@ -2118,12 +2135,14 @@ scheduleSync(120);
             if (destroyed) return;
 
             for (const record of records) {
-                if (
-                    record.type === 'childList' &&
-                    record.target === list
-                ) {
-                    scheduleSync(90);
-                    return;
+                if (record.type === 'childList' || record.type === 'characterData') {
+                    const target = record.target.nodeType === Node.TEXT_NODE
+                        ? record.target.parentElement
+                        : record.target;
+                    if (target === list || target?.closest?.('.completion_prompt_manager_prompt')) {
+                        scheduleSync(110);
+                        return;
+                    }
                 }
 
                 if (
@@ -2154,6 +2173,7 @@ scheduleSync(120);
 
         listObserver.observe(list, {
             childList: true,
+            characterData: true,
             subtree: true,
             attributes: true,
             attributeFilter: ['class'],
@@ -2182,6 +2202,7 @@ scheduleSync(120);
         closeNativeInspect(false);
         clearRecovery();
 
+        tokenCounter?.reset();
         nativeList = list;
 
 current = null;
@@ -2267,6 +2288,44 @@ let generation = null;
 let drag = null;
 let management = null;
 let tools = null;
+let tokenCounter = null;
+let tokenModule = null;
+let brandIcon = null;
+
+function groupIsEnabled(preset, group) {
+    return generation ? generation.enabled(preset, group) : group.enabled !== false;
+}
+
+function refreshTokenDisplay(model = current) {
+    if (destroyed || !model || current !== model || model.preset !== presetName() || !tokenModule) return;
+    const prompts = new Map();
+    for (const item of model.items) {
+        if (item.type === 'prompt') prompts.set(item.prompt.id, item.prompt);
+        else for (const prompt of item.group.children) prompts.set(prompt.id, prompt);
+    }
+    for (const row of itemsArea.querySelectorAll('.folio-prompt[data-prompt-id]')) {
+        const prompt = prompts.get(row.dataset.promptId);
+        if (!prompt) continue;
+        const node = row.querySelector('.folio-tokens');
+        if (node && node.textContent !== prompt.tokens) node.textContent = prompt.tokens;
+    }
+    const text = tokenModule.summaryText(model, groupIsEnabled);
+    if (summary.textContent !== text) summary.textContent = text;
+    tools?.refreshTokens();
+    for (const element of host.querySelectorAll('.fo-panel[data-folio-total] .fo-subtitle')) {
+        if (element.textContent !== text) element.textContent = text;
+    }
+    for (const panel of host.querySelectorAll('.fo-panel[data-folio-token-group]')) {
+        const group = model.groups.find(item => item.id === panel.dataset.folioTokenGroup);
+        const detail = panel.querySelector('.fo-subtitle');
+        if (!group || !detail) continue;
+        const result = tokenModule.groupTotal(model.preset, group, groupIsEnabled);
+        const enabled = group.children.filter(item => item.enabled).length;
+        const value = `${enabled}/${group.children.length} 条 · ${result.text} T`;
+        if (detail.textContent !== value) detail.textContent = value;
+    }
+}
+
 
 
 let sortingBusy = false;
@@ -2296,6 +2355,10 @@ let sortingBusy = false;
 
     function destroy() {
     destroyed = true;
+    tokenCounter?.dispose();
+    tokenCounter = null;
+    brandIcon?.dispose();
+    brandIcon = null;
     closeNativeInspect(false);
     clearRecovery();
     revision++;
@@ -2356,8 +2419,10 @@ tools?.dispose();
     import('./actions.js?v=0.3.2&inspect=3'),
     import('./generation.js'),
 import('./drag.js'),
-import('./management.js'),
-import('./tools.js')
+import('./management.js?layout=folio-simple-1'),
+import('./tools.js?layout=folio-simple-1'),
+import('./token-counter.js'),
+import('./brand-icon.js')
 
 
 ]);
@@ -2369,6 +2434,7 @@ managerModule = modules[0];
 mainModule = modules[1];
 groupModule = modules[2];
 actionModule = modules[3];
+tokenModule = modules[8];
 
 generation = modules[4].createGeneration({
     getPreset: presetName,
@@ -2376,6 +2442,26 @@ generation = modules[4].createGeneration({
 });
 
 generation.attach(manager());
+
+tokenCounter = tokenModule.createTokenCounter({
+    getManager: manager,
+    getModel: () => current,
+    getPreset: presetName,
+    onUpdate: refreshTokenDisplay,
+    requestSync() {
+        if (!destroyed && nativeList?.isConnected) scheduleSync(40);
+    }
+});
+
+brandIcon = modules[9].createBrandIcon({
+    host,
+    button: find('.folio-brand-button'),
+    isBusy: () => destroyed || operationBusy || sortingBusy,
+    notify(text) {
+        if (window.toastr?.info) window.toastr.info(text);
+        else setWarning(text);
+    }
+});
 
 management = modules[6].createManagement({
     toolbar: find('.folio-toolbar'),
@@ -2418,6 +2504,9 @@ tools = modules[7].createTools({
     host,
     toolbar: find('.folio-toolbar'),
     itemsArea,
+    recalculateTokens() {
+        tokenCounter?.recalculate();
+    },
 
     getPresetFolds(preset) {
         const result = [];
@@ -2447,6 +2536,7 @@ tools = modules[7].createTools({
     refreshGroupMemory() {
         if (destroyed || operationBusy || sortingBusy) return;
         closeNativeInspect(false);
+        tokenCounter?.reset();
         drag?.cancel();
         management?.close();
         tools?.reset();
