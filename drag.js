@@ -1,3 +1,5 @@
+import { retainPersonalGroups } from './groups.js?compat=dual-1&empty=1';
+
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
 
 function sameOrder(a, b) {
@@ -133,7 +135,12 @@ export function createDrag(options) {
         handle.dataset.dragKind = 'group';
         handle.dataset.dragId = group.id;
 
-        if (!allowed) {
+        if (!group.children.length) {
+            handle.disabled = true;
+            handle.classList.add('folio-empty-grip');
+            handle.title = '空分组加入成员后可排序';
+            handle.setAttribute('aria-hidden', 'true');
+        } else if (!allowed) {
             handle.disabled = true;
             handle.title = '分组包含原生固定条目';
         }
@@ -363,7 +370,7 @@ export function createDrag(options) {
 
         for (const node of hits) {
             const candidate = node.closest(
-                '.folio-group-bar, .folio-prompt'
+                '.folio-group-bar, .folio-prompt, .folio-empty-add'
             );
 
             if (
@@ -377,7 +384,7 @@ export function createDrag(options) {
 
         if (!target) {
             const rows = [...root.querySelectorAll(
-                '.folio-group-bar, .folio-prompt'
+                '.folio-group-bar, .folio-prompt, .folio-empty-add'
             )].filter(node =>
                 node.getClientRects().length
             );
@@ -404,6 +411,14 @@ export function createDrag(options) {
         const wrapper = target.closest('.folio-group');
 
         const groupId = wrapper?.dataset.groupId || null;
+
+        const targetGroup = groupId ? getGroup(s.model, groupId) : null;
+        if (targetGroup && !targetGroup.children.length) {
+            if (s.kind !== 'prompt' || !targetGroup.keepEmpty) return;
+            s.target = { mode: 'inside', groupId, after: true };
+            target.classList.add('folio-drop-inside');
+            return;
+        }
 
         if (
             s.kind === 'group' &&
@@ -647,7 +662,11 @@ export function createDrag(options) {
                 }
             }
 
-            if (position < 0) return null;
+            if (position < 0) {
+                if (group.children.length || !group.keepEmpty || s.kind !== 'prompt') return null;
+                position = original.indexOf(s.id);
+                if (position < 0) return null;
+            }
 
             targetGroup = group.id;
 
@@ -801,6 +820,8 @@ export function createDrag(options) {
                 ) {
                     throw new Error('个人分组格式异常');
                 }
+
+                retainPersonalGroups(record, s.model, [s.id], next.targetGroup);
 
                 record.assignments = {
                     ...(record.assignments || {}),

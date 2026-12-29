@@ -390,13 +390,16 @@ export function createInsertion(options) {
             });
 
             if (index < 0) {
-                throw new Error('找不到分组成员');
+                if (group.children.length || !group.keepEmpty) {
+                    throw new Error('找不到分组成员');
+                }
+                index = ids.length;
             }
 
             return {
                 index,
                 groupId: group.id,
-                label: `「${group.name}」末尾`
+                label: group.children.length ? `「${group.name}」末尾` : `「${group.name}」第一个条目`
             };
         }
 
@@ -527,7 +530,10 @@ if (newGroupName !== null) {
         ...(record.custom || []),
         {
             id: groupId,
-            name: value
+            name: value,
+            keepEmpty: true,
+            enabled: true,
+            collapsed: false
         }
     ];
 
@@ -960,19 +966,24 @@ const reserved = new Set(
 
                         const row = create('div', 'fi-position-row fi-position-group');
                         const title = button('fi-position-name', '');
-                        const expanded = Boolean(word) || opened.has(group.id);
-                        title.setAttribute('aria-expanded', String(expanded));
-                        title.append(icon(expanded ? 'fa-chevron-down' : 'fa-chevron-right'), create('span', '', group.name));
+                        const empty = group.children.length === 0;
+                        const expanded = !empty && (Boolean(word) || opened.has(group.id));
+                        if (!empty) title.setAttribute('aria-expanded', String(expanded));
+                        title.append(icon(empty ? 'fa-folder' : expanded ? 'fa-chevron-down' : 'fa-chevron-right'), create('span', '', group.name + (empty ? ' · 空分组' : '')));
                         title.addEventListener('click', () => {
+                            if (empty) {
+                                pick({ type: 'group', id: group.id });
+                                return;
+                            }
                             if (word) return;
                             if (opened.has(group.id)) opened.delete(group.id);
                             else opened.add(group.id);
                             render(true);
                         });
                         row.appendChild(title);
-                        choice(row, '上方', { type: 'groupBefore', id: group.id });
+                        if (!empty) choice(row, '上方', { type: 'groupBefore', id: group.id });
                         choice(row, '组内', { type: 'group', id: group.id });
-                        choice(row, '下方', { type: 'groupAfter', id: group.id });
+                        if (!empty) choice(row, '下方', { type: 'groupAfter', id: group.id });
                         list.appendChild(row);
                         if (expanded) members.forEach(prompt => promptRow(prompt, true));
                     }

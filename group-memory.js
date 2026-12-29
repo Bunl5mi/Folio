@@ -1,4 +1,4 @@
-import { readOriginal, buildModel } from './groups.js?compat=dual-1';
+import { readOriginal, buildModel } from './groups.js?compat=dual-1&empty=1';
 import { listMemories, getMemory, putMemory, removeMemory } from './memory-store.js';
 
 const PERSONAL = 'ruru_folio_personal_v2';
@@ -577,6 +577,7 @@ export function createGroupMemory(options) {
         const groups = model.items.filter(item => item.type === 'group').map(({ group }) => ({
             id: group.id,
             name: group.name,
+            ...(group.keepEmpty === true ? { keepEmpty: true } : {}),
             enabled: Boolean(groupEnabled(preset, group)),
             collapsed: Boolean(getFolded(group)),
             members: group.children.map(item => item.id)
@@ -1056,7 +1057,7 @@ export function createGroupMemory(options) {
                 names['g:' + group.id] = group.name;
                 folded['g:' + group.id] = group.collapsed;
                 states[JSON.stringify([memory.preset, group.id])] = group.enabled;
-                if (group.id.startsWith('personal:')) custom.push({ id: group.id, name: group.name, enabled: group.enabled, collapsed: group.collapsed });
+                if (group.id.startsWith('personal:')) custom.push({ id: group.id, name: group.name, enabled: group.enabled, collapsed: group.collapsed, keepEmpty: group.keepEmpty === true });
                 for (const id of group.members) assignments['p:' + id] = group.id;
             }
             registerSource(memory.preset, '历史记忆', { assignments, names, folded, custom }, {
@@ -1355,7 +1356,7 @@ export function createGroupMemory(options) {
             const assignedTargets = new Set(Object.entries(old.assignments || {}).filter(([key, value]) => ids.has(key.slice(2)) && typeof value === 'string' && value).map(([, value]) => value));
             const sourceRemoved = new Set(old.removed || []);
             for (const group of old.custom || []) {
-                if (!assignedTargets.has(group.id) || sourceRemoved.has(group.id)) continue;
+                if ((!assignedTargets.has(group.id) && group.keepEmpty !== true) || sourceRemoved.has(group.id)) continue;
                 assert(group.id.startsWith('personal:') && !original.has(group.id) && !validGroups.has(group.id), '个人分组标识冲突，已停止完整复制');
                 if (group.enabled !== undefined) assert(typeof group.enabled === 'boolean', '来源分组开关格式异常');
                 if (group.collapsed !== undefined) assert(typeof group.collapsed === 'boolean', '来源折叠配置异常');
@@ -1985,7 +1986,9 @@ export function createGroupMemory(options) {
                 }
                 members.push(target.id);
             }
-            if (!members.length) continue;
+            const intentionalEmpty = group.keepEmpty === true && group.members.length === 0;
+            if (!members.length && !intentionalEmpty) continue;
+            if (intentionalEmpty && session.model.groups.some(item => item.name.trim() === group.name.trim() && !item.children.length)) continue;
             const id = config.prefix + ':' + created;
             assert(!allGroupIds.has(id), '分组标识冲突，请重新打开');
             allGroupIds.add(id);
@@ -1993,7 +1996,7 @@ export function createGroupMemory(options) {
             let number = 1;
             const oldOwnerIds = new Set(members.map(member => before.get(member)).filter(Boolean));
             const sameExisting = session.model.groups.find(item => item.name === group.name && oldOwnerIds.has(item.id) && item.children.every(child => members.includes(child.id)));
-            if (sameExisting) occupied.delete(group.name);
+            if (sameExisting && !sameExisting.keepEmpty) occupied.delete(group.name);
             while (occupied.has(name)) {
                 name = group.name + (number === 1 ? '（继承）' : `（继承${number}）`);
                 number++;
@@ -2001,7 +2004,7 @@ export function createGroupMemory(options) {
             occupied.add(name);
             const enabled = config.switches ? group.enabled : true;
             const collapsed = config.folds ? group.collapsed : false;
-            custom.push({ id, name, enabled, collapsed });
+            custom.push({ id, name, enabled, collapsed, keepEmpty: group.keepEmpty === true });
             folded['g:' + id] = collapsed;
             for (const member of members) {
                 assignments['p:' + member] = id;
@@ -2047,7 +2050,7 @@ export function createGroupMemory(options) {
         verify(session);
         validateMemory(source);
         const results = match(source, session.prompts);
-        assert(results.length, '来源记忆没有可继承的分组成员');
+        assert(results.length || source.groups.some(group => group.keepEmpty === true && !group.members.length), '来源备份没有可复制的分组或成员');
         const config = { freeOnly: false, switches: false, folds: true, prefix: 'personal:memory-' + uid() };
         const oldOwners = new Map();
         for (const group of source.groups) {
@@ -2067,6 +2070,7 @@ export function createGroupMemory(options) {
             const matched = results.filter(item => item.target).length;
             stats(sheet, [
                 ['来源分组', source.groups.length],
+                ['来源空分组', source.groups.filter(group => group.keepEmpty === true && !group.members.length).length],
                 ['来源分组成员', results.length],
                 ['完全匹配', amount('exact')],
                 ['名称或正文更新', amount('updated')],
@@ -2183,12 +2187,13 @@ export function createGroupMemory(options) {
         function preview() {
             verify(session);
             const result = plan(session, source, results, config);
-            assert(result.amount, '当前没有可继承的成员，请检查匹配或继承选项');
+            assert(result.amount || result.created, '没有可复制的成员或新的空分组，请检查匹配与复制选项');
             sheet.clear();
             sheet.setTitle('复制预览', session.preset);
             stats(sheet, [
                 ['将复制归属的成员', result.amount],
                 ['新建分组', result.created],
+                ['其中空分组', result.incoming.filter(group => !group.members.length).length],
                 ['从现有分组移动', result.moved],
                 ['跳过已有分组成员', result.skipped],
                 ['原分组变空并隐藏', result.hidden],
@@ -2199,7 +2204,7 @@ export function createGroupMemory(options) {
             const details = showGroups(sheet, result.groups, '查看最终分组');
             details.open = true;
             if (result.changedGeneration) note(sheet, '有 ' + result.changedGeneration + ' 条已开启提示词可能因分组开关发生变化而改变生成参与状态，请确认。');
-            note(sheet, '仅修改当前预设的 Folio 本地分组。保留新版提示词正文、条目开关和酒馆原生排列。原分组无人时只隐藏，不删除提示词。');
+            note(sheet, '仅修改当前预设的 Folio 本地分组，不修改提示词正文、条目开关和酒馆原生排列。主动保留的空分组会继续显示，已有同名空分组不会重复创建。');
             note(sheet, '同名且仍有其他成员的分组将使用“继承”后缀区分。确认后会替换此预设最近一次撤销记录。');
             footer(sheet, '返回修改', overview, '确认复制', () => {
                 const latest = verify(session);
@@ -2221,6 +2226,7 @@ export function createGroupMemory(options) {
         stats(sheet, [
             ['保存时间', new Date(source.time).toLocaleString()],
             ['分组', source.groups.length],
+            ['空分组', source.groups.filter(group => group.keepEmpty === true && !group.members.length).length],
             ['提示词', source.prompts.length],
             ['已分组成员', source.groups.reduce((sum, group) => sum + group.members.length, 0)]
         ]);

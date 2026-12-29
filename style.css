@@ -2635,6 +2635,57 @@
 }
 
 
+#folio-preset-root .folio-group-body .folio-empty-add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 12px;
+    margin: 0;
+    background: transparent;
+    color: inherit;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: .2px;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    opacity: .5;
+    touch-action: manipulation;
+    transition: opacity .16s ease, background-color .16s ease;
+}
+
+#folio-preset-root .folio-empty-add .folio-empty-plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    font-size: 17px;
+    font-weight: 300;
+    line-height: 1;
+    pointer-events: none;
+}
+
+#folio-preset-root .folio-group-body .folio-empty-add:active {
+    opacity: .85;
+    background: var(--folio-soft);
+}
+
+#folio-preset-root .folio-group-body .folio-empty-add.folio-drop-inside {
+    opacity: 1;
+    background: var(--folio-pressed);
+}
+
+#folio-preset-root .folio-drag-handle.folio-empty-grip {
+    visibility: hidden;
+    pointer-events: none;
+}
+
 #folio-preset-root .folio-group-body {
     display: block;
     min-width: 0;

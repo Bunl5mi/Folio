@@ -1,3 +1,5 @@
+import { retainPersonalGroups } from './groups.js?compat=dual-1&empty=1';
+
 const KEY = 'ruru_folio_personal_v2';
 
 function create(tag, cls, text) {
@@ -765,8 +767,11 @@ export function createSelection(options) {
                 }
             }
 
-            for (const amount of remaining.values()) {
-                if (!amount) emptied++;
+            let retained = 0;
+            for (const group of model.groups) {
+                if (!group.children.length || group.id === targetId || remaining.get(group.id) !== 0) continue;
+                if (group.keepEmpty || !group.imported) retained++;
+                else emptied++;
             }
 
             const messages = [];
@@ -779,8 +784,12 @@ export function createSelection(options) {
                 messages.push(`${released} 条将成为独立条目`);
             }
 
+            if (retained) {
+                messages.push(`${retained} 个分组将保留为空组`);
+            }
+
             if (emptied) {
-                messages.push(`${emptied} 个空分组将隐藏`);
+                messages.push(`${emptied} 个原始分组将暂时隐藏`);
             }
 
             if (filterChanged) {
@@ -829,13 +838,19 @@ export function createSelection(options) {
                 );
             }
 
-            const unavailable =
-                saving ||
-                !selected.size ||
-                anchor !== null;
+            const creating = mode === 'create' && page === 'members';
+            const emptyCreation = creating && !selected.size;
+            const unavailable = saving || anchor !== null ||
+                (!selected.size && !creating) ||
+                (creating && !name.value.trim());
 
             next.disabled = unavailable;
             save.disabled = unavailable;
+
+            if (creating) {
+                save.textContent = emptyCreation ? '创建空分组' : '创建分组';
+                next.textContent = '保存并继续';
+            }
 
             const removable = entries.some(item =>
                 selected.has(item.prompt.id) &&
@@ -851,6 +866,10 @@ export function createSelection(options) {
                 anchor === null;
 
             const messages = [];
+
+            if (emptyCreation && anchor === null) {
+                messages.push('可暂不选择条目，先创建空分组');
+            }
 
             if (rangeMode) {
                 messages.push(
@@ -1247,9 +1266,10 @@ export function createSelection(options) {
             newName = '',
             keepOpen = false
         ) {
+            const allowEmpty = mode === 'create' && page === 'members' && targetId === '__new__';
             if (
                 saving ||
-                !selected.size ||
+                (!selected.size && !allowEmpty) ||
                 anchor !== null
             ) return;
 
@@ -1385,7 +1405,10 @@ export function createSelection(options) {
                         ...(record.custom || []),
                         {
                             id: actualTarget,
-                            name: value
+                            name: value,
+                            enabled: true,
+                            collapsed: false,
+                            keepEmpty: true
                         }
                     ];
                 }
@@ -1408,19 +1431,26 @@ export function createSelection(options) {
                     changed++;
                 }
 
-                if (!changed) {
+                if (!changed && !(creating && allowEmpty && !selected.size)) {
                     throw new Error('没有需要移动的条目');
                 }
 
+                retainPersonalGroups(record, model, selected, actualTarget);
                 record.assignments = assignments;
 
                 data[key] = record;
 
                 const raw = JSON.stringify(data);
+                if (!valid() || localStorage.getItem(KEY) !== snapshot.raw) {
+                    throw new Error('分组记录已经变化，请重新打开面板');
+                }
 
                 localStorage.setItem(KEY, raw);
 
                 written = true;
+                if (localStorage.getItem(KEY) !== raw) {
+                    throw new Error('个人分组写入校验失败');
+                }
 
                 snapshot = { raw, data };
 
@@ -1436,6 +1466,15 @@ export function createSelection(options) {
                     close();
                     notify('已保存，请等待预设同步');
                     return;
+                }
+
+                if (creating) {
+                    const created = updated.groups.find(item => item.id === actualTarget);
+                    if (!created || created.name !== value || created.children.length !== selected.size) {
+                        close();
+                        notify('分组记录已保存，请刷新后核对新分组');
+                        return;
+                    }
                 }
 
                 const updatedEntries =
@@ -1470,6 +1509,14 @@ export function createSelection(options) {
 
                 if (!keepOpen) {
                     close();
+                    if (creating && !changed) {
+                        notify('已创建空分组「' + value + '」');
+                        requestAnimationFrame(() => {
+                            if (disposed || active || getPreset() !== preset || getModel() !== updated) return;
+                            const wrapper = [...host.querySelectorAll('.folio-group[data-group-id]')].find(node => node.dataset.groupId === actualTarget);
+                            wrapper?.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+                        });
+                    }
                     return;
                 }
 
@@ -1522,7 +1569,12 @@ export function createSelection(options) {
                 configure();
                 renderList(memory);
 
-                sequenceNotice(changed);
+                if (creating && !changed) {
+                    message('已创建空分组「' + value + '」，可继续创建');
+                    name.focus({ preventScroll: true });
+                } else {
+                    sequenceNotice(changed);
+                }
 
             } catch (error) {
                 saving = false;
@@ -1553,6 +1605,10 @@ export function createSelection(options) {
             hint.hidden = false;
             hint.textContent = text;
         }
+
+        name.addEventListener('input', () => {
+            if (mode === 'create' && page === 'members' && !saving) update();
+        });
 
         groupSelect.addEventListener('change', () => {
             positions.set(

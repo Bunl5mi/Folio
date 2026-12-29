@@ -1,4 +1,4 @@
-import { createSelection } from './selection.js';
+import { createSelection } from './selection.js?empty=1';
 import { openSheet } from './sheet.js';
 import { groupTotal } from './token-counter.js';
 
@@ -345,9 +345,11 @@ const selection = createSelection(options);
             group
         );
 
-        const text = enabled
-            ? `保留全部 ${group.children.length} 个条目`
-            : '解散后，开启的条目将重新参与生成';
+        const text = !group.children.length
+            ? '仅移除这个空分组，不会删除任何提示词。'
+            : enabled
+                ? `保留全部 ${group.children.length} 个条目`
+                : '解散后，开启的条目将重新参与生成';
 
         menu.appendChild(
             create(
@@ -372,7 +374,7 @@ const selection = createSelection(options);
         );
     }
 
-function open(button, header, group, preset) {
+function open(button, header, group, preset, adding = false) {
     if (opened?.button === button) {
         closeMenu();
         return;
@@ -400,8 +402,8 @@ function open(button, header, group, preset) {
 
     const sheet = openSheet({
         host,
-        title: group.name,
-        subtitle,
+        title: adding ? '添加第一个条目' : group.name,
+        subtitle: adding ? group.name : subtitle,
         onClose() {
             button.setAttribute(
                 'aria-expanded',
@@ -414,7 +416,7 @@ function open(button, header, group, preset) {
         }
     });
 
-    sheet.panel.dataset.folioTokenGroup = group.id;
+    if (!adding) sheet.panel.dataset.folioTokenGroup = group.id;
 
     const menu = sheet.body;
 
@@ -474,6 +476,14 @@ function open(button, header, group, preset) {
         });
     }
 
+    if (adding) {
+        const section = sheet.section();
+        sheet.item(section, '新建提示词', 'fa-square-plus', () => libraryAction('create'), { arrow: true });
+        sheet.item(section, '添加已有条目', 'fa-plus', () => run(() => selection.open('add', group)), { arrow: true });
+        sheet.item(section, '从收藏库添加', 'fa-bookmark', () => libraryAction('insert'), { arrow: true });
+        return;
+    }
+
     sheet.quick([
         {
             label: '重命名',
@@ -488,19 +498,18 @@ function open(button, header, group, preset) {
             action: () =>
                 libraryAction('create')
         },
-        {
-            label: '收藏',
-            icon: 'fa-bookmark',
-            action: () =>
-                libraryAction('capture')
-        },
-        {
-            label: '管理',
-            icon: 'fa-list-check',
-            action: () => run(() =>
-                selection.open('manage', group)
-            )
-        }
+        ...(group.children.length ? [
+            {
+                label: '收藏',
+                icon: 'fa-bookmark',
+                action: () => libraryAction('capture')
+            },
+            {
+                label: '管理',
+                icon: 'fa-list-check',
+                action: () => run(() => selection.open('manage', group))
+            }
+        ] : [])
     ]);
 
     const members = sheet.section(
@@ -581,6 +590,8 @@ function open(button, header, group, preset) {
         }
     );
 
+    if (!group.children.length) return;
+
     const danger = sheet.section();
 
     sheet.item(
@@ -644,6 +655,26 @@ function open(button, header, group, preset) {
     }
 
 
+    function addEmptyAction(body, header, group) {
+        const preset = getModel()?.preset;
+        if (!preset || group.children.length) return;
+        const button = create('button', 'folio-empty-add');
+        button.type = 'button';
+        button.setAttribute('aria-haspopup', 'dialog');
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-label', '向「' + group.name + '」添加第一个条目');
+        button.append(create('span', 'folio-empty-plus', '＋'), create('span', '', '添加第一个条目'));
+        button.firstElementChild.setAttribute('aria-hidden', 'true');
+        button.addEventListener('click', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!valid(preset, group) || group.children.length || !button.isConnected) return;
+            if (body.closest('.folio-dragging')) return;
+            open(button, header, group, preset, true);
+        });
+        body.appendChild(button);
+    }
+
     function keyboard(event) {
         if (event.key === 'Escape') {
             close();
@@ -672,6 +703,7 @@ function open(button, header, group, preset) {
 
     return {
         addGroupMenu,
+        addEmptyAction,
         close,
         dispose
     };

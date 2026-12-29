@@ -35,7 +35,8 @@ export function readEmbedded(settings, ids) {
         }
 
         const filtered = ids.filter(id => available.has(id) && members.has(id));
-        if (!filtered.length) continue;
+        const intentionalEmpty = item.keepEmpty === true && item.members.length === 0;
+        if (!filtered.length && !intentionalEmpty) continue;
 
         groups.push({
             id: 'folio-share:' + item.id,
@@ -43,6 +44,7 @@ export function readEmbedded(settings, ids) {
             ids: filtered,
             enabled: item.enabled,
             collapsed: item.collapsed,
+            keepEmpty: item.keepEmpty === true,
             imported: true
         });
     }
@@ -54,7 +56,8 @@ export function readOriginal(settings, ids) {
     const extensions = settings?.extensions || {};
 
     const embedded = readEmbedded(settings, ids);
-    if (embedded?.length) return embedded;
+    if (embedded?.some(group => group.ids.length > 0)) return embedded;
+    const emptyGroups = embedded?.filter(group => group.keepEmpty === true && !group.ids.length) || [];
     if (embedded !== null && extensions.ruruFolio?.groups?.length === 0 && extensions.ruruFolio?.emptyIntent === true) return embedded;
 
     const sources = [
@@ -104,7 +107,7 @@ export function readOriginal(settings, ids) {
                 imported: true
             });
         }
-        if (groups.length) return groups;
+        if (groups.length) return [...groups, ...emptyGroups];
     }
 
     seen.clear();
@@ -186,7 +189,22 @@ export function readOriginal(settings, ids) {
         });
     }
 
-    return groups;
+    return [...groups, ...emptyGroups];
+}
+
+export function retainPersonalGroups(record, model, movingIds, targetId = null) {
+    if (!Array.isArray(record.custom) || !model?.groups) return;
+    const moving = new Set(movingIds);
+    if (!moving.size) return;
+    const affected = new Set();
+    for (const group of model.groups) {
+        if (group.imported || group.id === targetId || !group.children.length) continue;
+        if (group.children.every(child => moving.has(child.id))) affected.add(group.id);
+    }
+    if (!affected.size) return;
+    record.custom = record.custom.map(group => affected.has(group?.id)
+        ? { ...group, keepEmpty: true }
+        : group);
 }
 
 export function buildModel(settings, prompts, preset, personalOverride = undefined) {
@@ -222,6 +240,7 @@ export function buildModel(settings, prompts, preset, personalOverride = undefin
             name: group.name,
             enabled: group.enabled,
             collapsed: group.collapsed,
+            keepEmpty: group.keepEmpty === true,
             imported: true,
             children: []
         });
@@ -247,6 +266,7 @@ export function buildModel(settings, prompts, preset, personalOverride = undefin
             name: String(group.name || '未命名分组'),
             enabled: group.enabled !== false,
             collapsed: group.collapsed === true,
+            keepEmpty: group.keepEmpty === true,
             imported: false,
             children: []
         });
@@ -316,8 +336,18 @@ export function buildModel(settings, prompts, preset, personalOverride = undefin
         group.children.push(prompt);
     }
 
+    for (const group of groups.values()) {
+        if (displayed.has(group.id) || group.children.length || !group.keepEmpty) continue;
+        displayed.add(group.id);
+        items.push({ type: 'group', group });
+    }
+
     const visibleGroups = [...groups.values()]
-        .filter(group => group.children.length);
+        .filter(group => group.children.length > 0 || group.keepEmpty === true);
+
+    if (displayed.size !== visibleGroups.length) {
+        throw new Error('分组显示数量校验未通过');
+    }
 
     const displayedIds = items.flatMap(item =>
         item.type === 'group'

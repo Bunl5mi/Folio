@@ -1,4 +1,4 @@
-import { readEmbedded, readOriginal } from './groups.js?compat=dual-1';
+import { readEmbedded, readOriginal } from './groups.js?compat=dual-1&empty=1';
 
 const PERSONAL = 'ruru_folio_personal_v2';
 const SWITCHES = 'ruru_folio_group_switches_v1';
@@ -125,7 +125,7 @@ function embeddedGroups(data) {
     check(groups !== null && groups.length === pack.groups.length, '文件内嵌分组数据无效');
     const known = new Set(ids);
     for (const group of pack.groups) {
-        check(group.members.length && group.members.every(id => known.has(id)), '分组中存在找不到的提示词');
+        check((group.members.length > 0 || group.keepEmpty === true) && group.members.every(id => known.has(id)), '分组中存在找不到的提示词或无效空分组');
     }
     return groups;
 }
@@ -145,9 +145,15 @@ function makeCompatibleGroups(live) {
     const used = new Set();
     const prompts = Object.create(null);
     const groups = [];
-    const ordered = live.model.items.filter(item => item.type === 'group').map(item => item.group);
+    const allGroups = live.model.items.filter(item => item.type === 'group').map(item => item.group);
+    const ordered = allGroups.filter(group => group.children.length > 0);
     const saved = new Map(live.model.groups.map((group, index) => [group.id, live.groups[index]]));
-    check(ordered.length === live.groups.length, '兼容分组数量不一致');
+    check(allGroups.length === live.groups.length && saved.size === live.groups.length, '兼容分组数量不一致');
+    for (const group of allGroups) {
+        const source = saved.get(group.id);
+        check(source && source.name === group.name && same(source.members, group.children.map(item => item.id)), '分组成员记录尚未同步');
+        if (!source.members.length) check(source.keepEmpty === true && group.keepEmpty === true, '检测到未标记的空分组');
+    }
     for (const [index, group] of ordered.entries()) {
         const source = saved.get(group.id);
         check(source && source.name === group.name && source.members.length, '分组数据尚未同步');
@@ -344,6 +350,7 @@ export function createPresetTransfer(options) {
         const groups = model.groups.map((group, index) => ({
             id: String(index + 1),
             name: group.name,
+            ...(group.keepEmpty === true ? { keepEmpty: true } : {}),
             enabled: Boolean(groupEnabled(preset, group)),
             collapsed: Boolean(getFolded(group)),
             members: group.children.map(item => item.id)
@@ -510,7 +517,9 @@ export function createPresetTransfer(options) {
             ['未链接普通原件', excluded.length]
         ]);
 
-        notice(sheet, '两种导出方式均写入 Folio 与白白工具箱格式的分组数据，包含名称、成员、开关和当前折叠状态。');
+        notice(sheet, '两种导出方式均保留 Folio 分组。已有成员的分组同时写入白白工具箱兼容格式。');
+        const emptyCount = live.groups.filter(group => !group.members.length).length;
+        if (emptyCount) notice(sheet, `包含 ${emptyCount} 个空分组，仅写入 Folio 格式，不创建占位提示词。`);
 
         const modes = node('div', 'fp-modes');
         modes.setAttribute('role', 'radiogroup');
@@ -555,6 +564,8 @@ export function createPresetTransfer(options) {
 
         infoLine('参数来源', '酒馆当前设置');
         infoLine('分组格式', 'Folio + 白白工具箱');
+        infoLine('空分组', live.groups.filter(group => !group.members.length).length);
+        infoLine('兼容分组', live.groups.filter(group => group.members.length).length);
         infoLine('兼容格式版本', 'presetPromptGroups v1');
         infoLine('分组成员', live.groups.reduce((sum, group) => sum + group.members.length, 0));
         infoLine('自动识别参数', Object.keys(initial.values).length);
@@ -703,6 +714,7 @@ export function createPresetTransfer(options) {
         ]);
 
         notice(sheet, '提示词、全部排列及两种分组格式使用当前实际数据。其他参数和扩展设置使用所选模板。文件包含提示词正文，请核对后再分享。');
+        if (live.groups.some(group => !group.members.length)) notice(sheet, '空分组仅保存在 Folio 格式中，不影响白白工具箱的已有成员分组。');
 
         const section = sheet.section();
         sheet.item(section, '确认生成 JSON', 'fa-file-export', () => {
@@ -776,11 +788,12 @@ export function createPresetTransfer(options) {
                 const latest = verify(live);
                 check(localStorage.getItem(PERSONAL) === original && localStorage.getItem(SWITCHES) === originalSwitches, '分组记录已变化，请重新操作');
                 const record = { custom: [], assignments: {}, folded: {}, names: {}, removed: [] };
+                record.removed = readOriginal(latest.settings, latest.ids).map(group => group.id);
                 for (const id of latest.ids) record.assignments['p:' + id] = null;
                 const stamp = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
                 for (const [index, group] of source.entries()) {
                     const id = 'personal:share-' + stamp + '-' + index;
-                    record.custom.push({ id, name: group.name, enabled: group.enabled, collapsed: group.collapsed });
+                    record.custom.push({ id, name: group.name, enabled: group.enabled, collapsed: group.collapsed, keepEmpty: group.keepEmpty === true || !group.members.length });
                     record.folded['g:' + id] = group.collapsed;
                     for (const member of group.members) record.assignments['p:' + member] = id;
                 }
@@ -904,7 +917,7 @@ export function createPresetTransfer(options) {
                         if (data.extensions?.ruruFolio && !embedded?.length && compatible.groups.length && !data.extensions.ruruFolio.emptyIntent) {
                             notice(sheet, '检测到 Folio 分组为空或已失效，当前版本可回退读取有效的白白工具箱分组。');
                         } else if (embedded?.length && compatible.groups.length) {
-                            const compare = groups => groups.map(group => JSON.stringify([group.name, group.enabled, group.collapsed, [...group.ids].sort()])).sort();
+                            const compare = groups => groups.filter(group => group.ids.length > 0).map(group => JSON.stringify([group.name, group.enabled, group.collapsed, [...group.ids].sort()])).sort();
                             const consistent = signature(compare(embedded)) === signature(compare(compatible.groups));
                             notice(sheet, consistent ? '两种分组格式的名称、成员和状态一致。' : '两套分组内容不同，目前优先读取有效的 Folio 分组，请核对文件来源。');
                         }
@@ -916,6 +929,8 @@ export function createPresetTransfer(options) {
                         try {
                             const groups = embeddedGroups(data);
                             const fileGroups = data.extensions.ruruFolio.groups;
+                            const emptyCount = fileGroups.filter(group => !group.members.length && group.keepEmpty === true).length;
+                            if (emptyCount) notice(sheet, `文件包含 ${emptyCount} 个主动保留的空分组。`);
                             const comparable = value => value.map(item => [item.name, item.enabled, item.collapsed, item.members]);
                             const matches = signature(comparable(fileGroups)) === signature(comparable(latest.groups));
                             notice(sheet, `已识别 ${groups.length} 个内嵌分组，分组配置与当前${matches ? '一致' : '不同'}。`);

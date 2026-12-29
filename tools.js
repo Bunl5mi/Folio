@@ -1,11 +1,12 @@
 import { createLibrary } from './library.js?layout=drawer-1&bubble=1';
+import { retainPersonalGroups } from './groups.js?compat=dual-1&empty=1';
 import { groupTotal, summaryText } from './token-counter.js';
 import { createSearch } from './search.js';
 import { createRemoval } from './removal.js';
 import { openSheet } from './sheet.js';
 import { createNativeTools } from './native.js';
-import { createPresetTransfer } from './preset-transfer.js?compat=dual-1';
-import { createGroupMemory } from './group-memory.js?layout=simple-backup-1&compat=dual-1';
+import { createPresetTransfer } from './preset-transfer.js?compat=dual-1&empty=1';
+import { createGroupMemory } from './group-memory.js?layout=simple-backup-1&compat=dual-1&empty=1';
 
 
 const PERSONAL_KEY = 'ruru_folio_personal_v2';
@@ -487,6 +488,8 @@ const searchModule = createSearch({
 
             validateRecord(record);
 
+            retainPersonalGroups(record, model, [prompt.id], target?.id || null);
+
             record.assignments = {
                 ...(record.assignments || {}),
                 ['p:' + prompt.id]: target?.id || null
@@ -560,7 +563,9 @@ const searchModule = createSearch({
                     create(
                         'div',
                         'folio-tool-notice',
-                        '原分组将因没有条目而隐藏'
+                        group.keepEmpty || !group.imported
+                            ? '原分组将保留为空分组'
+                            : '原始分组将因没有成员而暂时隐藏'
                     )
                 );
             }
@@ -617,7 +622,7 @@ const searchModule = createSearch({
         for (const target of choices) {
             addItem(
                 node,
-                target.name,
+                target.name + (target.children.length ? '' : ' · 空分组'),
                 'fa-folder',
                 () => confirmMove(
                     node,
